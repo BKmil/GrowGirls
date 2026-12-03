@@ -67,8 +67,12 @@ struct PlansListView: View {
             )
         }
         .sheet(isPresented: $isShowingCreatePlan) {
-            CreatePlanSheet { name, days, exercises in
-                viewModel.addPlan(name: name, daysPerWeek: days, selectedExercises: exercises)
+            CreateRoutineView { newPlan in
+                var planToInsert = newPlan
+                if viewModel.plans.isEmpty {
+                    planToInsert.isActive = true
+                }
+                viewModel.plans.insert(planToInsert, at: 0)
             }
         }
     }
@@ -158,18 +162,29 @@ struct WorkoutPlanCardView: View {
     
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            // Top row: badge + title + active status
+            // Top row: workout type badge + active badge + title
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 6) {
-                    if plan.isActive {
-                        Text("ACTIVE PLAN")
+                    HStack(spacing: 6) {
+                        Text(plan.workoutType.rawValue.uppercased())
                             .font(.system(size: 10, weight: .bold))
                             .tracking(0.6)
-                            .foregroundColor(.brandPink)
+                            .foregroundColor(plan.workoutType.color)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 4)
-                            .background(Color.brandPink.opacity(0.12))
+                            .background(plan.workoutType.color.opacity(0.14))
                             .clipShape(Capsule())
+                        
+                        if plan.isActive {
+                            Text("ACTIVE PLAN")
+                                .font(.system(size: 10, weight: .bold))
+                                .tracking(0.6)
+                                .foregroundColor(.brandPink)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 4)
+                                .background(Color.brandPink.opacity(0.12))
+                                .clipShape(Capsule())
+                        }
                     }
                     
                     Text(plan.name)
