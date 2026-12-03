@@ -42,7 +42,7 @@ struct CreateExerciseView: View {
         }
     }
     
-    // MARK: - Subviews
+    // subviews
     
     private var headerView: some View {
         HStack {
