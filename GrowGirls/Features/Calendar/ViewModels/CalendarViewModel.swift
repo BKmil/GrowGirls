@@ -1,10 +1,10 @@
 import SwiftUI
 
 enum CyclePhase: String, CaseIterable {
-    case menstrual = "Menstrual Phase"
-    case follicular = "Follicular Phase"
-    case ovulatory = "Ovulatory Phase"
-    case luteal = "Luteal Phase"
+    case menstrual = "Menstrual phase"
+    case follicular = "Follicular phase"
+    case ovulatory = "Ovulation phase"
+    case luteal = "Luteal phase"
     
     var iconName: String {
         switch self {
@@ -15,12 +15,34 @@ enum CyclePhase: String, CaseIterable {
         }
     }
     
+    var cardBackgroundColor: Color {
+        switch self {
+        case .menstrual: return Color.exploreLilac
+        case .follicular: return Color.explorePeach
+        case .ovulatory: return Color.ovulationMint
+        case .luteal: return Color.brandPink.opacity(0.12)
+        }
+    }
+    
     var accentColor: Color {
         switch self {
-        case .menstrual: return Color(red: 0.90, green: 0.28, blue: 0.38) // Soft Crimson / Period Rose
-        case .follicular: return Color(red: 0.25, green: 0.72, blue: 0.65) // Mint / Fresh Energy
-        case .ovulatory: return .brandPink // Peak Brand Pink
-        case .luteal: return Color(red: 0.55, green: 0.42, blue: 0.92) // Calm Lavender
+        case .menstrual: return Color.brandPink
+        case .follicular: return Color(red: 0.95, green: 0.50, blue: 0.15)
+        case .ovulatory: return Color(red: 0.18, green: 0.68, blue: 0.48)
+        case .luteal: return Color(red: 0.55, green: 0.42, blue: 0.92)
+        }
+    }
+    
+    var headlineTitle: String {
+        switch self {
+        case .menstrual:
+            return "Honor your rest day"
+        case .follicular:
+            return "Build your momentum"
+        case .ovulatory:
+            return "Go for your strong day"
+        case .luteal:
+            return "Keep a steady pace"
         }
     }
     
@@ -36,13 +58,13 @@ enum CyclePhase: String, CaseIterable {
     var trainingAdvice: String {
         switch self {
         case .menstrual:
-            return "Energy levels are naturally lower. Focus on gentle mobility, stretching, light walks, and prioritizing extra rest."
+            return "Energy levels are naturally lower. Focus on gentle mobility, stretching, light walks, and extra recovery."
         case .follicular:
-            return "Estrogen is rising and recovery speeds up. Great window for progressive overload, heavier lifts, and learning new movements."
+            return "Rising energy supports great recovery. A solid window for progressive strength work and learning new movements."
         case .ovulatory:
-            return "Peak strength and endurance window. Ideal time for high-intensity hybrid workouts, PR attempts, and dynamic sessions."
+            return "You may feel your strongest today. Prioritize power and great form, and take on a challenge."
         case .luteal:
-            return "Body temperature rises and fatigue sets in faster. Opt for steady-state cardio, moderate weights, and longer rest between sets."
+            return "Fatigue can set in a bit sooner. Opt for steady cardio, moderate weights, and slightly longer rest."
         }
     }
 }
@@ -57,21 +79,30 @@ final class CalendarViewModel {
     var selectedDate: Date = Date()
     var currentMonth: Date = Date()
     var scheduledWorkouts: [ScheduledWorkout] = []
-    
-    // Stores normalized start-of-day timestamps marked as period days
     var periodDays: Set<Date> = []
+    var isLoading: Bool = false
     
     private let calendar = Calendar.current
     private let averageCycleLength: Int = 28
     
     init() {
-        seedInitialData()
+        loadSampleCalendarData()
     }
-    
-    // Workouts Management
     
     var workoutsForSelectedDate: [ScheduledWorkout] {
         scheduledWorkouts.filter { calendar.isDate($0.date, inSameDayAs: selectedDate) }
+    }
+    
+    var selectedDateHeadlineLabel: String {
+        selectedDate.formatted(.dateTime.month(.abbreviated).day())
+    }
+    
+    var plannedWorkoutSummaryText: String {
+        let todays = workoutsForSelectedDate
+        if let first = todays.first {
+            return "\(first.plan.name) planned"
+        }
+        return "No workout planned"
     }
     
     func workouts(on date: Date) -> [ScheduledWorkout] {
@@ -86,10 +117,18 @@ final class CalendarViewModel {
             isCompleted: false
         )
         scheduledWorkouts.append(newSchedule)
+        
+        Task {
+            await persistScheduledWorkout(newSchedule)
+        }
     }
     
     func removeScheduledWorkout(id: String) {
         scheduledWorkouts.removeAll { $0.id == id }
+        
+        Task {
+            await deleteScheduledWorkout(id: id)
+        }
     }
     
     func toggleCompletion(for id: String) {
@@ -97,27 +136,35 @@ final class CalendarViewModel {
         scheduledWorkouts[index].isCompleted.toggle()
     }
     
-    // MARK: - Period Tracking & Dynamic Phase Calculation
-    
     func isPeriodDay(_ date: Date) -> Bool {
         periodDays.contains(calendar.startOfDay(for: date))
     }
     
+    func isOvulationWindowDay(_ date: Date) -> Bool {
+        let info = cyclePhaseInfo(for: date)
+        return (14...16).contains(info.cycleDay) && !isPeriodDay(date)
+    }
+    
     func togglePeriodDay(_ date: Date) {
         let normalized = calendar.startOfDay(for: date)
+        let isNowPeriod: Bool
         if periodDays.contains(normalized) {
             periodDays.remove(normalized)
+            isNowPeriod = false
         } else {
             periodDays.insert(normalized)
+            isNowPeriod = true
+        }
+        
+        Task {
+            await persistPeriodDay(date: normalized, isPeriod: isNowPeriod)
         }
     }
     
-    /// Calculates the cycle phase dynamically for the currently selected date
     func cyclePhaseInfo(for date: Date) -> CyclePhaseInfo {
         let targetDay = calendar.startOfDay(for: date)
         
         if isPeriodDay(targetDay) {
-            // Find the start of the contiguous period block containing `targetDay`
             var blockStart = targetDay
             while let prev = calendar.date(byAdding: .day, value: -1, to: blockStart), isPeriodDay(prev) {
                 blockStart = prev
@@ -126,7 +173,6 @@ final class CalendarViewModel {
             return CyclePhaseInfo(phase: .menstrual, cycleDay: max(1, dayOffset))
         }
         
-        // Find the start of the most recent period on or before targetDay
         let pastPeriodDays = periodDays.filter { $0 <= targetDay }.sorted()
         if let latestDay = pastPeriodDays.last {
             var cycleStart = latestDay
@@ -148,11 +194,8 @@ final class CalendarViewModel {
             return CyclePhaseInfo(phase: phase, cycleDay: cycleDay)
         }
         
-        // Default fallback if no period days have been logged yet
         return CyclePhaseInfo(phase: .follicular, cycleDay: 8)
     }
-    
-    // Month Grid Helpers
     
     func changeMonth(by value: Int) {
         if let updated = calendar.date(byAdding: .month, value: value, to: currentMonth) {
@@ -166,7 +209,6 @@ final class CalendarViewModel {
             return []
         }
         
-        // Monday-first grid (Monday = 0 ... Sunday = 6)
         let leadingEmptyDays = (firstWeekday + 5) % 7
         var days: [Date?] = Array(repeating: nil, count: leadingEmptyDays)
         
@@ -180,13 +222,100 @@ final class CalendarViewModel {
         return days
     }
     
-    private func seedInitialData() {
+    func loadSampleCalendarData() {
         let today = calendar.startOfDay(for: Date())
-        // Seed a recent 4-day period ~9 days ago so the user immediately sees cycle phase tracking in action
-        for offset in -11 ... -8 {
+        selectedDate = today
+        currentMonth = today
+        
+        // Seed 4 period days 15 days before today so today lands on Cycle Day 16 (Ovulation phase) as in mockup
+        periodDays.removeAll()
+        for offset in -15 ... -12 {
             if let d = calendar.date(byAdding: .day, value: offset, to: today) {
                 periodDays.insert(d)
             }
         }
+        
+        let glutesPlan = WorkoutPlan(
+            id: "plan_1",
+            name: "Glutes & Core",
+            description: "Focused lower body and core strength session.",
+            workoutType: .strength,
+            daysPerWeek: 3,
+            estimatedMinutes: 45,
+            focusAreas: ["Glutes", "Core"],
+            exercises: [],
+            isActive: true
+        )
+        
+        let cardioPlan = WorkoutPlan(
+            id: "plan_2",
+            name: "Full Body Sculpt",
+            description: "High-energy cardio and toning circuit.",
+            workoutType: .cardio,
+            daysPerWeek: 2,
+            estimatedMinutes: 40,
+            focusAreas: ["Full Body"],
+            exercises: [],
+            isActive: false
+        )
+        
+        let mobilityPlan = WorkoutPlan(
+            id: "plan_3",
+            name: "Pilates Reset",
+            description: "Gentle core stability and hip mobility.",
+            workoutType: .mobility,
+            daysPerWeek: 2,
+            estimatedMinutes: 30,
+            focusAreas: ["Core", "Mobility"],
+            exercises: [],
+            isActive: false
+        )
+        
+        scheduledWorkouts = [
+            ScheduledWorkout(
+                id: "sched_1",
+                date: today,
+                plan: glutesPlan,
+                isCompleted: false
+            ),
+            ScheduledWorkout(
+                id: "sched_2",
+                date: calendar.date(byAdding: .day, value: -7, to: today) ?? today,
+                plan: glutesPlan,
+                isCompleted: true
+            ),
+            ScheduledWorkout(
+                id: "sched_3",
+                date: calendar.date(byAdding: .day, value: -18, to: today) ?? today,
+                plan: cardioPlan,
+                isCompleted: true
+            ),
+            ScheduledWorkout(
+                id: "sched_4",
+                date: calendar.date(byAdding: .day, value: 7, to: today) ?? today,
+                plan: mobilityPlan,
+                isCompleted: false
+            )
+        ]
+    }
+    
+    @MainActor
+    func loadCalendarData() async {
+        // Placeholder ready to swap with GET /calendar endpoint (period days & scheduled workouts)
+    }
+    
+    @MainActor
+    func persistPeriodDay(date: Date, isPeriod: Bool) async {
+        // Placeholder ready to swap with POST / DELETE /calendar/period endpoint
+    }
+    
+    @MainActor
+    func persistScheduledWorkout(_ item: ScheduledWorkout) async {
+        // Placeholder ready to swap with POST /calendar/schedule endpoint
+    }
+    
+    @MainActor
+    func deleteScheduledWorkout(id: String) async {
+        // Placeholder ready to swap with DELETE /calendar/schedule/:id endpoint
     }
 }
