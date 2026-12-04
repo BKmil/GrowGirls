@@ -87,3 +87,166 @@ Authorization: Bearer {{token}}
 ### Unknown id (expect 404)
 GET {{host}}/exercises/doesnotexist
 Authorization: Bearer {{token}}
+
+
+
+### Create custom exercise (without media, expect 201)
+POST {{host}}/exercises
+Authorization: Bearer {{token}}
+Content-Type: multipart/form-data; boundary=----Boundary123
+
+------Boundary123
+Content-Disposition: form-data; name="name"
+
+Sumo Squat
+------Boundary123
+Content-Disposition: form-data; name="muscleGroup"
+
+glutes
+------Boundary123
+Content-Disposition: form-data; name="instructions"
+
+Stand wide with toes pointed out and squat down under control.
+------Boundary123--
+
+### Create custom exercise (with image, expect 201)
+# Put any small .jpg in backend/test.jpg first (or change the path below)
+# @name createdWithMedia
+POST {{host}}/exercises
+Authorization: Bearer {{token}}
+Content-Type: multipart/form-data; boundary=----Boundary123
+
+------Boundary123
+Content-Disposition: form-data; name="name"
+
+Cable Kickback
+------Boundary123
+Content-Disposition: form-data; name="muscleGroup"
+
+glutes
+------Boundary123
+Content-Disposition: form-data; name="instructions"
+
+Kick heel back and squeeze glute at the top.
+------Boundary123
+Content-Disposition: form-data; name="media"; filename="test.jpg"
+Content-Type: image/jpeg
+
+< ./test.jpg
+------Boundary123--
+
+###
+@mediaUrl = {{createdWithMedia.response.body.mediaUrl}}
+
+### Fetch uploaded media (expect 200)
+GET {{host}}{{mediaUrl}}
+
+### Invalid muscle group (expect 400)
+POST {{host}}/exercises
+Authorization: Bearer {{token}}
+Content-Type: multipart/form-data; boundary=----Boundary123
+
+------Boundary123
+Content-Disposition: form-data; name="name"
+
+Bad Exercise
+------Boundary123
+Content-Disposition: form-data; name="muscleGroup"
+
+banana
+------Boundary123
+Content-Disposition: form-data; name="instructions"
+
+Test instructions.
+------Boundary123--
+
+
+
+
+### Create workout plan (expect 201)
+# @name createdPlan
+POST {{host}}/plans
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Glutes & Core",
+  "description": "Lower body hypertrophy session",
+  "workoutType": "strength",
+  "daysPerWeek": 3,
+  "isActive": true,
+  "exercises": [
+    {
+      "exerciseId": "{{exerciseId}}",
+      "sets": 4,
+      "reps": "10-12",
+      "restSeconds": 90
+    }
+  ]
+}
+
+###
+@planId = {{createdPlan.response.body.id}}
+
+### Update workout plan (expect 200)
+PUT {{host}}/plans/{{planId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Glutes & Core v2",
+  "workoutType": "hybrid",
+  "daysPerWeek": 4,
+  "isActive": true,
+  "exercises": [
+    {
+      "exerciseId": "{{exerciseId}}",
+      "sets": 5,
+      "reps": "8-10",
+      "restSeconds": 120
+    }
+  ]
+}
+
+### Update unknown plan (expect 404)
+PUT {{host}}/plans/doesnotexist
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Ghost Plan",
+  "exercises": [
+    { "exerciseId": "{{exerciseId}}", "sets": 3, "reps": "10", "restSeconds": 60 }
+  ]
+}
+
+
+
+
+### List my custom plans (expect 200)
+GET {{host}}/plans
+Authorization: Bearer {{token}}
+
+### List default templates / discover (expect 200)
+# @name templates
+GET {{host}}/plans/templates
+Authorization: Bearer {{token}}
+
+###
+@templateId = {{templates.response.body.items[0].id}}
+
+### Favorite a template (expect 204)
+PUT {{host}}/plans/{{templateId}}/favorite
+Authorization: Bearer {{token}}
+
+### List favorite plans (should include the template)
+GET {{host}}/plans/favorites
+Authorization: Bearer {{token}}
+
+### Same via query param (?tab=favorites)
+GET {{host}}/plans?tab=favorites
+Authorization: Bearer {{token}}
+
+### Unfavorite template (expect 204)
+DELETE {{host}}/plans/{{templateId}}/favorite
+Authorization: Bearer {{token}}
