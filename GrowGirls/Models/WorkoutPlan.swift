@@ -11,9 +11,9 @@ enum WorkoutTypeTag: String, CaseIterable, Identifiable, Codable, Hashable {
     var color: Color {
         switch self {
         case .strength: return .brandPink
-        case .cardio:   return Color(red: 1.0, green: 0.45, blue: 0.35)
-        case .mobility: return Color(red: 0.25, green: 0.72, blue: 0.65)
-        case .hybrid:   return Color(red: 0.55, green: 0.42, blue: 0.92)
+        case .cardio:   return .typeCardioOrange
+        case .mobility: return .typeMobilityPurple
+        case .hybrid:   return .typeHybridBlue
         }
     }
     
