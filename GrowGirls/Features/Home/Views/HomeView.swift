@@ -196,7 +196,7 @@ struct HomeView: View {
                 } label: {
                     QuickLinkCard(
                         title: "Workout History",
-                        subtitle: "\(viewModel.recentHistory.count) completed logs",
+                        subtitle: "View timeline & volume",
                         iconName: "clock.arrow.circlepath",
                         accentColor: Color(red: 0.55, green: 0.42, blue: 0.92)
                     )
