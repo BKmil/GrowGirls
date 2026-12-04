@@ -3,15 +3,14 @@ import SwiftUI
 struct WeeklyRingMetric: Identifiable {
     let id = UUID()
     let title: String
-    let currentValue: Int
-    let targetValue: Int
-    let unit: String
+    let displayValue: String
+    let currentValue: Double
+    let targetValue: Double
     let color: Color
-    let iconName: String
     
     var progress: Double {
         guard targetValue > 0 else { return 0 }
-        return min(Double(currentValue) / Double(targetValue), 1.0)
+        return min(currentValue / targetValue, 1.0)
     }
 }
 
@@ -26,21 +25,23 @@ struct WorkoutHistorySummary: Identifiable, Hashable {
 
 @Observable
 final class HomeViewModel {
-    var userName: String = "User"
+    var userName: String = ""
+    var userAvatarUrl: String? = nil
+    var scheduledTimeLabel: String = ""
     var todaysWorkout: WorkoutPlan?
     var weeklyMetrics: [WeeklyRingMetric] = []
     var recentHistory: [WorkoutHistorySummary] = []
     
     init() {
-        loadDashboardData()
+        loadSampleDashboardData()
     }
     
-    var greetingTitle: String {
+    var greetingPrefix: String {
         let hour = Calendar.current.component(.hour, from: Date())
         switch hour {
-        case 5..<12:  return "Good morning"
-        case 12..<18: return "Good afternoon"
-        default:      return "Good evening"
+        case 5..<12:  return "Good morning,"
+        case 12..<18: return "Good afternoon,"
+        default:      return "Good evening,"
         }
     }
     
@@ -48,15 +49,18 @@ final class HomeViewModel {
         Date().formatted(.dateTime.weekday(.wide).day().month(.wide))
     }
     
-    func loadDashboardData() {
-        // Default today's scheduled/active workout
+    func loadSampleDashboardData() {
+        userName = "Maya"
+        userAvatarUrl = nil
+        scheduledTimeLabel = "TODAY · 5:30 PM"
+        
         todaysWorkout = WorkoutPlan(
             id: "plan_1",
-            name: "Glutes & Lower Body",
-            description: "Focused hypertrophy session for glutes, hamstrings and quads.",
+            name: "Glutes & Core",
+            description: "Focused hypertrophy session for glutes, hamstrings and core.",
             workoutType: .strength,
             daysPerWeek: 3,
-            estimatedMinutes: 55,
+            estimatedMinutes: 45,
             focusAreas: ["Glutes", "Legs", "Core"],
             exercises: [
                 PlannedExercise(
@@ -78,15 +82,15 @@ final class HomeViewModel {
                     id: "pe_2",
                     exercise: Exercise(
                         id: "ex_2",
-                        name: "Bulgarian Split Squat",
+                        name: "Goblet Squat",
                         muscleGroup: "legs",
-                        instructions: "1. Place rear foot on bench.\n2. Lower hips vertically.",
+                        instructions: "1. Hold dumbbell close to chest.\n2. Lower hips between knees with upright torso.",
                         mediaUrl: nil,
-                        mediaType: "video",
+                        mediaType: "photo",
                         isFavorite: false
                     ),
                     sets: 3,
-                    reps: "10 / leg",
+                    reps: "12",
                     restSeconds: 75
                 ),
                 PlannedExercise(
@@ -103,65 +107,110 @@ final class HomeViewModel {
                     sets: 3,
                     reps: "12",
                     restSeconds: 90
+                ),
+                PlannedExercise(
+                    id: "pe_4",
+                    exercise: Exercise(
+                        id: "ex_4",
+                        name: "Cable Kickbacks",
+                        muscleGroup: "glutes",
+                        instructions: "1. Hinge slightly forward holding rack.\n2. Kick heel back and squeeze glute.",
+                        mediaUrl: nil,
+                        mediaType: "photo",
+                        isFavorite: false
+                    ),
+                    sets: 3,
+                    reps: "15 / leg",
+                    restSeconds: 60
+                ),
+                PlannedExercise(
+                    id: "pe_5",
+                    exercise: Exercise(
+                        id: "ex_5",
+                        name: "Dead Bug",
+                        muscleGroup: "core",
+                        instructions: "1. Press lower back into floor.\n2. Extend opposite arm and leg slowly.",
+                        mediaUrl: nil,
+                        mediaType: "photo",
+                        isFavorite: false
+                    ),
+                    sets: 3,
+                    reps: "10 / side",
+                    restSeconds: 45
+                ),
+                PlannedExercise(
+                    id: "pe_6",
+                    exercise: Exercise(
+                        id: "ex_6",
+                        name: "Plank Hold",
+                        muscleGroup: "core",
+                        instructions: "1. Keep elbows under shoulders and glutes engaged.",
+                        mediaUrl: nil,
+                        mediaType: "photo",
+                        isFavorite: false
+                    ),
+                    sets: 3,
+                    reps: "60 sec",
+                    restSeconds: 45
                 )
             ],
             isActive: true
         )
         
-        // Weekly circular ring targets
         weeklyMetrics = [
             WeeklyRingMetric(
                 title: "Workouts",
-                currentValue: 3,
-                targetValue: 4,
-                unit: "sessions",
-                color: .brandPink,
-                iconName: "flame.fill"
+                displayValue: "4/5",
+                currentValue: 4,
+                targetValue: 5,
+                color: .brandPink
             ),
             WeeklyRingMetric(
-                title: "Active Time",
-                currentValue: 145,
-                targetValue: 180,
-                unit: "min",
-                color: Color(red: 0.55, green: 0.42, blue: 0.92),
-                iconName: "clock.fill"
+                title: "Minutes",
+                displayValue: "142",
+                currentValue: 142,
+                targetValue: 220,
+                color: .brandPink
             ),
             WeeklyRingMetric(
-                title: "Sets Done",
-                currentValue: 36,
-                targetValue: 45,
-                unit: "sets",
-                color: Color(red: 0.25, green: 0.72, blue: 0.65),
-                iconName: "checkmark.circle.fill"
+                title: "Volume",
+                displayValue: "3.8k",
+                currentValue: 3800,
+                targetValue: 5000,
+                color: .brandPink
             )
         ]
         
-        // Sample workout history items
         recentHistory = [
             WorkoutHistorySummary(
                 id: "hist_1",
-                planName: "Upper Body & Core Sculpt",
+                planName: "Glutes & Core",
                 workoutType: .strength,
-                completedAt: Calendar.current.date(byAdding: .day, value: -2, to: Date()) ?? Date(),
-                durationMinutes: 48,
-                totalSets: 14
+                completedAt: Date(),
+                durationMinutes: 45,
+                totalSets: 16
             ),
             WorkoutHistorySummary(
                 id: "hist_2",
-                planName: "HIIT & Core Burner",
-                workoutType: .cardio,
-                completedAt: Calendar.current.date(byAdding: .day, value: -4, to: Date()) ?? Date(),
-                durationMinutes: 35,
-                totalSets: 10
+                planName: "Full Body Sculpt",
+                workoutType: .hybrid,
+                completedAt: Calendar.current.date(byAdding: .day, value: -1, to: Date()) ?? Date(),
+                durationMinutes: 52,
+                totalSets: 18
             ),
             WorkoutHistorySummary(
                 id: "hist_3",
-                planName: "Full Body Mobility Flow",
+                planName: "Pilates Reset",
                 workoutType: .mobility,
-                completedAt: Calendar.current.date(byAdding: .day, value: -6, to: Date()) ?? Date(),
-                durationMinutes: 30,
-                totalSets: 8
+                completedAt: Calendar.current.date(byAdding: .day, value: -3, to: Date()) ?? Date(),
+                durationMinutes: 31,
+                totalSets: 18
             )
         ]
+    }
+    
+    @MainActor
+    func loadDashboard() async {
+        // Placeholder ready to swap with GET /dashboard API call later
     }
 }
