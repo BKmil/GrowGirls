@@ -1,9 +1,19 @@
 import SwiftUI
 
-struct BMICategoryInfo {
-    let valueText: String
-    let label: String
-    let badgeColor: Color
+enum BMICategory {
+    case underweight
+    case healthy
+    case overweight
+    case obese
+    
+    var label: String {
+        switch self {
+        case .underweight: return "Underweight"
+        case .healthy:     return "Healthy range"
+        case .overweight:  return "Overweight"
+        case .obese:       return "High range"
+        }
+    }
 }
 
 @Observable
@@ -11,90 +21,105 @@ final class ProfileViewModel {
     var fullName: String = ""
     var memberSinceText: String = ""
     var avatarUrl: String? = nil
+    var avatarImageData: Data? = nil
     
     var totalWorkouts: Int = 0
     var activeHours: Int = 0
-    var currentStreak: Int = 0
+    var currentStreakDays: Int = 0
     
     var weightKgText: String = ""
     var heightCmText: String = ""
     var birthDate: Date = Date()
     
+    var isLoading: Bool = false
+    
+    private let fullNameKey = "user_full_name"
+    private let weightKey = "user_weight_kg"
+    private let heightKey = "user_height_cm"
+    private let birthDateKey = "user_birth_date"
+    
     init() {
         loadSampleProfile()
     }
     
-    var bmiInfo: BMICategoryInfo {
-        let normalizedWeight = weightKgText.replacingOccurrences(of: ",", with: ".")
-        let normalizedHeight = heightCmText.replacingOccurrences(of: ",", with: ".")
-        
-        guard let weight = Double(normalizedWeight),
-              let heightCm = Double(normalizedHeight),
-              weight > 20, heightCm > 80 else {
-            return BMICategoryInfo(
-                valueText: "--",
-                label: "Enter biometrics",
-                badgeColor: .white.opacity(0.75)
-            )
+    var parsedWeightKg: Double {
+        let normalized = weightKgText.replacingOccurrences(of: ",", with: ".")
+        return Double(normalized) ?? 0
+    }
+    
+    var parsedHeightCm: Double {
+        let normalized = heightCmText.replacingOccurrences(of: ",", with: ".")
+        return Double(normalized) ?? 0
+    }
+    
+    var bmiValue: Double {
+        let heightMeters = parsedHeightCm / 100.0
+        guard parsedWeightKg > 0, heightMeters > 0 else { return 0 }
+        return parsedWeightKg / (heightMeters * heightMeters)
+    }
+    
+    var formattedBMI: String {
+        guard bmiValue > 0 else { return "--" }
+        return String(format: "%.1f", bmiValue)
+    }
+    
+    var bmiCategory: BMICategory {
+        switch bmiValue {
+        case ..<18.5:    return .underweight
+        case 18.5..<25:  return .healthy
+        case 25..<30:    return .overweight
+        default:         return .obese
         }
+    }
+    
+    var formattedBirthDate: String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "dd.MM.yyyy"
+        return formatter.string(from: birthDate)
+    }
+    
+    func saveBiometricsLocally() {
+        UserDefaults.standard.set(fullName, forKey: fullNameKey)
+        UserDefaults.standard.set(weightKgText, forKey: weightKey)
+        UserDefaults.standard.set(heightCmText, forKey: heightKey)
+        UserDefaults.standard.set(birthDate.timeIntervalSince1970, forKey: birthDateKey)
         
-        let heightMeters = heightCm / 100.0
-        let bmi = weight / (heightMeters * heightMeters)
-        let formattedBMI = String(format: "%.1f", bmi)
-        
-        switch bmi {
-        case ..<18.5:
-            return BMICategoryInfo(
-                valueText: formattedBMI,
-                label: "Underweight",
-                badgeColor: Color(red: 0.98, green: 0.78, blue: 0.35)
-            )
-        case 18.5..<25.0:
-            return BMICategoryInfo(
-                valueText: formattedBMI,
-                label: "Healthy range",
-                badgeColor: Color(red: 0.45, green: 0.88, blue: 0.65)
-            )
-        case 25.0..<30.0:
-            return BMICategoryInfo(
-                valueText: formattedBMI,
-                label: "Overweight",
-                badgeColor: Color(red: 0.98, green: 0.65, blue: 0.38)
-            )
-        default:
-            return BMICategoryInfo(
-                valueText: formattedBMI,
-                label: "Obese range",
-                badgeColor: Color(red: 0.96, green: 0.54, blue: 0.62)
-            )
+        Task {
+            await updateRemoteProfile()
         }
     }
     
     func loadSampleProfile() {
-        fullName = "Maya Rose"
+        fullName = UserDefaults.standard.string(forKey: fullNameKey) ?? "Maya Rose"
         memberSinceText = "Training since January 2025"
-        avatarUrl = nil
+        avatarUrl = UserDefaults.standard.string(forKey: "user_avatar_url")
         
         totalWorkouts = 42
         activeHours = 18
-        currentStreak = 7
+        currentStreakDays = 7
         
-        weightKgText = "62"
-        heightCmText = "168"
+        weightKgText = UserDefaults.standard.string(forKey: weightKey) ?? "62"
+        heightCmText = UserDefaults.standard.string(forKey: heightKey) ?? "168"
         
-        var components = DateComponents()
-        components.year = 1996
-        components.month = 4
-        components.day = 18
-        birthDate = Calendar.current.date(from: components) ?? Date()
+        let savedTimestamp = UserDefaults.standard.double(forKey: birthDateKey)
+        if savedTimestamp > 0 {
+            birthDate = Date(timeIntervalSince1970: savedTimestamp)
+        } else {
+            var components = DateComponents()
+            components.year = 1996
+            components.month = 4
+            components.day = 18
+            birthDate = Calendar.current.date(from: components) ?? Date()
+        }
     }
     
     @MainActor
     func loadProfile() async {
-        // Placeholder ready to swap with API call later
+        // Placeholder ready to swap with GET /profile endpoint (user info, biometrics & overall activity stats)
     }
     
-    func scheduleBiometricsSave() {
-        // Placeholder ready to swap with PUT /profile API call later
+    @MainActor
+    func updateRemoteProfile() async {
+        // Placeholder ready to swap with PUT /profile endpoint (weight, height, birth date & avatar)
     }
 }
