@@ -3,255 +3,220 @@ import Charts
 
 struct ProgressStatsView: View {
     @State private var viewModel = ProgressStatsViewModel()
+    @Environment(\.dismiss) private var dismiss
     
     var body: some View {
         ZStack {
             Color.appBackground.ignoresSafeArea()
             
-            VStack(spacing: 14) {
-                headerView
-                timeRangeSegmentedPicker
+            VStack(alignment: .leading, spacing: 18) {
+                headerBar
+                timeRangePills
                 
                 ScrollView(showsIndicators: false) {
-                    VStack(spacing: 18) {
-                        metricSelectorPills
-                        chartCard
-                        muscleBalanceCard
+                    VStack(alignment: .leading, spacing: 26) {
+                        darkStatsCarouselCard
+                        muscleBalanceSection
                     }
                     .padding(.horizontal, 20)
-                    .padding(.top, 4)
-                    .padding(.bottom, 115) // Space for CustomTabBar
+                    .padding(.bottom, 110)
                 }
             }
         }
         .navigationBarHidden(true)
+        .task(id: viewModel.selectedRange) {
+            await viewModel.loadStats()
+        }
     }
     
-    // Subviews
-    
-    private var headerView: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Progress")
-                    .font(.title2.bold())
+    private var headerBar: some View {
+        HStack(spacing: 14) {
+            Button {
+                dismiss()
+            } label: {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundColor(.primary)
-                
-                Text("Volume, duration & muscle distribution")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                    .frame(width: 40, height: 40)
+                    .background(Color.white)
+                    .clipShape(Circle())
+                    .shadow(color: .black.opacity(0.04), radius: 4, y: 2)
             }
+            
+            Text("Progress")
+                .font(.title2.bold())
+                .foregroundColor(.primary)
             
             Spacer()
         }
         .padding(.horizontal, 20)
-        .padding(.top, 12)
+        .padding(.top, 8)
     }
     
-    private var timeRangeSegmentedPicker: some View {
-        HStack(spacing: 6) {
+    private var timeRangePills: some View {
+        HStack(spacing: 10) {
             ForEach(StatsTimeRange.allCases) { range in
                 let isSelected = viewModel.selectedRange == range
                 
                 Button {
-                    withAnimation(.easeInOut(duration: 0.2)) {
+                    withAnimation(.easeInOut(duration: 0.18)) {
                         viewModel.selectedRange = range
                     }
                 } label: {
                     Text(range.rawValue)
                         .font(.subheadline.weight(isSelected ? .bold : .medium))
-                        .foregroundColor(isSelected ? .white : .primary.opacity(0.75))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 9)
-                        .background(isSelected ? Color.brandPink : Color.clear)
+                        .foregroundColor(isSelected ? .white : .primary.opacity(0.65))
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 10)
+                        .background(isSelected ? Color.brandPink : Color.white)
                         .clipShape(Capsule())
+                        .overlay(
+                            Capsule()
+                                .stroke(isSelected ? Color.clear : Color.gray.opacity(0.14), lineWidth: 1)
+                        )
                 }
             }
+            
+            Spacer()
         }
-        .padding(5)
-        .background(Color.white)
-        .clipShape(Capsule())
-        .shadow(color: .black.opacity(0.04), radius: 6, y: 2)
         .padding(.horizontal, 20)
     }
     
-    private var metricSelectorPills: some View {
-        HStack(spacing: 10) {
-            ForEach(StatsChartMetric.allCases) { metric in
-                let isSelected = viewModel.selectedMetric == metric
+    private var darkStatsCarouselCard: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(viewModel.currentSlide.headerTitle)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundColor(.white.opacity(0.8))
+                
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(viewModel.formattedHeroValue)
+                        .font(.system(size: 36, weight: .bold))
+                        .foregroundColor(.white)
+                    
+                    Text(viewModel.currentSlide.unitSuffix)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundColor(.white.opacity(0.85))
+                }
+                
+                Text(viewModel.deltaCaptionText)
+                    .font(.caption.weight(.semibold))
+                    .foregroundColor(viewModel.deltaPercentage >= 0 ? Color.positiveMint : Color.chartBarPink)
+            }
+            .padding(.horizontal, 12)
+            
+            HStack(spacing: 8) {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        viewModel.goToPreviousSlide()
+                    }
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.85))
+                        .frame(width: 32, height: 32)
+                        .background(Color.white.opacity(0.14))
+                        .clipShape(Circle())
+                }
+                
+                Chart(viewModel.activeBarPoints) { point in
+                    BarMark(
+                        x: .value("Bucket", point.id),
+                        y: .value("Value", max(point.value, 0.05)),
+                        width: .fixed(4)
+                    )
+                    .foregroundStyle(point.id % 3 == 0 ? Color.chartBarPink.opacity(0.65) : Color.chartBarPink)
+                    .clipShape(Capsule())
+                }
+                .chartXAxis(.hidden)
+                .chartYAxis(.hidden)
+                .frame(height: 118)
+                .animation(.easeInOut(duration: 0.25), value: viewModel.activeSlideIndex)
+                .animation(.easeInOut(duration: 0.25), value: viewModel.selectedRange)
                 
                 Button {
                     withAnimation(.easeInOut(duration: 0.2)) {
-                        viewModel.selectedMetric = metric
+                        viewModel.goToNextSlide()
                     }
                 } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: metric.iconName)
-                            .font(.system(size: 12, weight: .semibold))
-                        Text(metric.rawValue)
-                            .font(.caption.bold())
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.85))
+                        .frame(width: 32, height: 32)
+                        .background(Color.white.opacity(0.14))
+                        .clipShape(Circle())
+                }
+            }
+            .gesture(
+                DragGesture(minimumDistance: 24)
+                    .onEnded { value in
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            if value.translation.width < 0 {
+                                viewModel.goToNextSlide()
+                            } else {
+                                viewModel.goToPreviousSlide()
+                            }
+                        }
                     }
-                    .foregroundColor(isSelected ? .white : .primary.opacity(0.8))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
-                    .background(isSelected ? metric.accentColor : Color.white)
-                    .clipShape(Capsule())
-                    .overlay(
-                        Capsule()
-                            .stroke(isSelected ? Color.clear : Color.gray.opacity(0.15), lineWidth: 1)
-                    )
-                    .shadow(color: isSelected ? metric.accentColor.opacity(0.25) : .black.opacity(0.02), radius: 5, y: 2)
-                }
-            }
-        }
-    }
-    
-    private var chartCard: some View {
-        let accent = viewModel.selectedMetric.accentColor
-        
-        return VStack(alignment: .leading, spacing: 16) {
-            // Top summary header inside chart card
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("TOTAL \(viewModel.selectedMetric.rawValue.uppercased())")
-                        .font(.system(size: 10, weight: .bold))
-                        .tracking(0.6)
-                        .foregroundColor(.secondary)
-                    
-                    Text(viewModel.formattedTotalForPeriod)
-                        .font(.title2.bold())
-                        .foregroundColor(.primary)
-                }
-                
-                Spacer()
-                
-                VStack(alignment: .trailing, spacing: 4) {
-                    Text("AVG / ACTIVE")
-                        .font(.system(size: 10, weight: .bold))
-                        .tracking(0.6)
-                        .foregroundColor(.secondary)
-                    
-                    Text(viewModel.formattedAveragePerSession)
-                        .font(.subheadline.bold())
-                        .foregroundColor(accent)
-                }
-            }
+            )
             
-            // Swift Charts Bar Chart
-            Chart(viewModel.chartPoints) { point in
-                BarMark(
-                    x: .value("Period", point.label),
-                    y: .value(viewModel.selectedMetric.rawValue, point.value)
-                )
-                .foregroundStyle(
-                    point.isCurrentPeriod
-                    ? AnyShapeStyle(accent.gradient)
-                    : AnyShapeStyle(accent.opacity(0.45))
-                )
-                .cornerRadius(8)
-            }
-            .frame(height: 190)
-            .chartYAxis {
-                AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { value in
-                    AxisGridLine(stroke: StrokeStyle(lineWidth: 0.8, dash: [4]))
-                        .foregroundStyle(Color.gray.opacity(0.2))
-                    AxisValueLabel()
-                        .font(.caption2)
-                        .foregroundStyle(Color.secondary)
-                }
-            }
-            .chartXAxis {
-                AxisMarks { value in
-                    AxisValueLabel()
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(Color.primary.opacity(0.75))
-                }
-            }
-            .animation(.easeInOut(duration: 0.25), value: viewModel.selectedRange)
-            .animation(.easeInOut(duration: 0.25), value: viewModel.selectedMetric)
-        }
-        .padding(18)
-        .background(Color.white)
-        .clipShape(RoundedRectangle(cornerRadius: 20))
-        .shadow(color: .black.opacity(0.04), radius: 8, y: 3)
-    }
-    
-    // Muscle Balance Horizontal Progress Bars
-    
-    private var muscleBalanceCard: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Muscle Balance")
-                        .font(.headline.bold())
-                        .foregroundColor(.primary)
-                    
-                    Text("Volume distribution by muscle group")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
-                
-                Spacer()
-                
-                Text(viewModel.selectedRange.rawValue)
-                    .font(.caption2.bold())
-                    .foregroundColor(.brandPink)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .background(Color.brandPink.opacity(0.12))
-                    .clipShape(Capsule())
-            }
-            
-            VStack(spacing: 14) {
-                ForEach(viewModel.muscleBalance) { item in
-                    MuscleBalanceRow(item: item)
-                }
-            }
-        }
-        .padding(18)
-        .background(Color.white)
-        .clipShape(RoundedRectangle(cornerRadius: 20))
-        .shadow(color: .black.opacity(0.04), radius: 8, y: 3)
-    }
-}
-
-// Single Horizontal Progress Bar Row
-
-struct MuscleBalanceRow: View {
-    let item: MuscleBalanceItem
-    
-    var body: some View {
-        VStack(spacing: 6) {
-            HStack {
-                HStack(spacing: 8) {
+            HStack(spacing: 7) {
+                ForEach(StatsCarouselSlide.allCases) { slide in
                     Circle()
-                        .fill(item.color)
-                        .frame(width: 8, height: 8)
-                    
-                    Text(item.muscleGroup)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundColor(.primary)
+                        .fill(slide.rawValue == viewModel.activeSlideIndex ? Color.white : Color.white.opacity(0.3))
+                        .frame(width: 6, height: 6)
                 }
-                
-                Spacer()
-                
-                Text("\(item.setsCount) sets • \(Int(item.percentage * 100))%")
-                    .font(.caption.weight(.semibold))
-                    .foregroundColor(.secondary)
             }
+            .frame(maxWidth: .infinity)
+            .padding(.top, 2)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 24)
+        .background(Color.darkBurgundy)
+        .clipShape(RoundedRectangle(cornerRadius: 28))
+        .shadow(color: Color.darkBurgundy.opacity(0.22), radius: 12, y: 5)
+    }
+    
+    private var muscleBalanceSection: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Muscle balance")
+                .font(.headline.bold())
+                .foregroundColor(.primary)
             
-            GeometryReader { geometry in
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(item.color.opacity(0.14))
-                        .frame(height: 10)
-                    
-                    Capsule()
-                        .fill(item.color)
-                        .frame(width: max(12, geometry.size.width * item.percentage), height: 10)
-                        .animation(.easeOut(duration: 0.4), value: item.percentage)
+            VStack(spacing: 16) {
+                ForEach(viewModel.muscleBalanceItems) { item in
+                    VStack(spacing: 7) {
+                        HStack {
+                            Text(item.name)
+                                .font(.subheadline.weight(.medium))
+                                .foregroundColor(.primary)
+                            
+                            Spacer()
+                            
+                            Text("\(item.percentage)%")
+                                .font(.caption.weight(.semibold))
+                                .foregroundColor(.secondary)
+                        }
+                        
+                        GeometryReader { geometry in
+                            ZStack(alignment: .leading) {
+                                Capsule()
+                                    .fill(Color.brandPink.opacity(0.14))
+                                    .frame(height: 8)
+                                
+                                Capsule()
+                                    .fill(Color.brandPink)
+                                    .frame(
+                                        width: geometry.size.width * (CGFloat(item.percentage) / 100.0),
+                                        height: 8
+                                    )
+                                    .animation(.easeOut(duration: 0.35), value: item.percentage)
+                            }
+                        }
+                        .frame(height: 8)
+                    }
                 }
             }
-            .frame(height: 10)
         }
     }
 }
