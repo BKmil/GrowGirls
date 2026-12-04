@@ -9,6 +9,7 @@ import { prisma } from "./db";
 import { authRoutes } from "./routes/auth";
 import { profileRoutes } from "./routes/profile";
 import { exerciseRoutes } from "./routes/exercises";
+import { planRoutes } from "./routes/plans";
 
 export const UPLOADS_DIR = path.resolve(__dirname, "..", "uploads");
 
@@ -65,6 +66,9 @@ export function buildApp() {
   app.register(authRoutes, { prefix: "/auth" });
   app.register(profileRoutes, { prefix: "/profile" });
   app.register(exerciseRoutes, { prefix: "/exercises" });
+  app.register(planRoutes, { prefix: "/plans" });
 
   return app;
 }
+
+

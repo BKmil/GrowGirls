@@ -1,16 +1,26 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
 model User {
-  id           String        @id @default(cuid())
-  email        String        @unique
-  passwordHash String
-  name         String?
-  heightCm     Float?
-  weightKg     Float?
-  birthDate    DateTime?
-  tokenVersion Int           @default(0)
-  createdAt    DateTime      @default(now())
-  favorites    Favorite[]
-  exercises    Exercise[]
-  plans        WorkoutPlan[]
+  id            String         @id @default(cuid())
+  email         String         @unique
+  passwordHash  String
+  name          String?
+  heightCm      Float?
+  weightKg      Float?
+  birthDate     DateTime?
+  tokenVersion  Int            @default(0)
+  createdAt     DateTime       @default(now())
+  favorites     Favorite[]
+  exercises     Exercise[]
+  plans         WorkoutPlan[]
+  favoritePlans FavoritePlan[]
 }
 
 model Exercise {
@@ -29,12 +39,20 @@ model Exercise {
   @@index([muscleGroup])
 }
 
-// ... keep Favorite as-is ...
+model Favorite {
+  userId     String
+  exerciseId String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  exercise   Exercise @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+
+  @@id([userId, exerciseId])
+}
 
 model WorkoutPlan {
   id               String                @id @default(cuid())
-  userId           String
-  user             User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId           String?
+  user             User?                 @relation(fields: [userId], references: [id], onDelete: Cascade)
   name             String
   description      String?
   workoutType      String                @default("strength")
@@ -42,6 +60,7 @@ model WorkoutPlan {
   estimatedMinutes Int                   @default(45)
   isActive         Boolean               @default(false)
   exercises        WorkoutPlanExercise[]
+  favoritedBy      FavoritePlan[]
   createdAt        DateTime              @default(now())
   updatedAt        DateTime              @updatedAt
 
@@ -60,4 +79,14 @@ model WorkoutPlanExercise {
   restSeconds Int         @default(60)
 
   @@index([planId])
+}
+
+model FavoritePlan {
+  userId    String
+  planId    String
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan      WorkoutPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  createdAt DateTime    @default(now())
+
+  @@id([userId, planId])
 }
