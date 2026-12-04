@@ -15,7 +15,9 @@ struct RootTabView: View {
                     }
                 case .plans:
                     NavigationStack {
-                        PlansListView()
+                        PlansListView(onStartPlan: { _ in
+                            isWorkoutActive = true
+                        })
                     }
                 case .calendar:
                     NavigationStack {
