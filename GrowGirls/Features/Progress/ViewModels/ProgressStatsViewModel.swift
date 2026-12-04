@@ -6,212 +6,223 @@ enum StatsTimeRange: String, CaseIterable, Identifiable {
     case year = "Year"
     
     var id: String { rawValue }
+    
+    var comparisonPeriodLabel: String {
+        switch self {
+        case .week:  return "last week"
+        case .month: return "last month"
+        case .year:  return "last year"
+        }
+    }
 }
 
-enum StatsChartMetric: String, CaseIterable, Identifiable {
-    case volume = "Volume"
-    case duration = "Duration"
-    case workouts = "Workouts"
+enum StatsCarouselSlide: Int, CaseIterable, Identifiable {
+    case volume = 0
+    case duration = 1
+    case workouts = 2
     
-    var id: String { rawValue }
+    var id: Int { rawValue }
     
-    var unitLabel: String {
+    var headerTitle: String {
+        switch self {
+        case .volume:   return "Total volume"
+        case .duration: return "Total duration"
+        case .workouts: return "Total workouts"
+        }
+    }
+    
+    var unitSuffix: String {
         switch self {
         case .volume:   return "kg"
         case .duration: return "min"
-        case .workouts: return "sessions"
-        }
-    }
-    
-    var iconName: String {
-        switch self {
-        case .volume:   return "scalemass.fill"
-        case .duration: return "clock.fill"
-        case .workouts: return "flame.fill"
-        }
-    }
-    
-    var accentColor: Color {
-        switch self {
-        case .volume:   return .brandPink
-        case .duration: return Color(red: 0.55, green: 0.42, blue: 0.92)
-        case .workouts: return Color(red: 0.25, green: 0.72, blue: 0.65)
+        case .workouts: return "workouts"
         }
     }
 }
 
-struct ChartDataPoint: Identifiable {
-    let id = UUID()
-    let label: String
+struct StatBarPoint: Identifiable {
+    let id: Int
     let value: Double
-    let isCurrentPeriod: Bool
 }
 
-struct MuscleBalanceItem: Identifiable {
+struct MuscleBalanceRowData: Identifiable {
     let id = UUID()
-    let muscleGroup: String
-    let setsCount: Int
-    let percentage: Double // 0.0 - 1.0
-    let color: Color
+    let name: String
+    let percentage: Int
+}
+
+struct RangeStatsSnapshot {
+    let totalVolumeKg: Double
+    let volumeDeltaPercent: Int
+    let volumeSeries: [Double]
+    
+    let totalDurationMinutes: Int
+    let durationDeltaPercent: Int
+    let durationSeries: [Double]
+    
+    let totalWorkouts: Int
+    let workoutsDeltaPercent: Int
+    let workoutsSeries: [Double]
+    
+    let muscleBalance: [MuscleBalanceRowData]
 }
 
 @Observable
 final class ProgressStatsViewModel {
-    var selectedRange: StatsTimeRange = .week
-    var selectedMetric: StatsChartMetric = .volume
+    var selectedRange: StatsTimeRange = .month
+    var activeSlideIndex: Int = 0
     
-    // Chart Data Series
+    private var statsByRange: [StatsTimeRange: RangeStatsSnapshot] = [:]
     
-    var chartPoints: [ChartDataPoint] {
-        switch (selectedRange, selectedMetric) {
-        // WEEK
-        case (.week, .volume):
-            return [
-                ChartDataPoint(label: "Mon", value: 4200, isCurrentPeriod: false),
-                ChartDataPoint(label: "Tue", value: 0, isCurrentPeriod: false),
-                ChartDataPoint(label: "Wed", value: 2850, isCurrentPeriod: false),
-                ChartDataPoint(label: "Thu", value: 0, isCurrentPeriod: false),
-                ChartDataPoint(label: "Fri", value: 4820, isCurrentPeriod: true),
-                ChartDataPoint(label: "Sat", value: 1650, isCurrentPeriod: false),
-                ChartDataPoint(label: "Sun", value: 0, isCurrentPeriod: false)
-            ]
-        case (.week, .duration):
-            return [
-                ChartDataPoint(label: "Mon", value: 52, isCurrentPeriod: false),
-                ChartDataPoint(label: "Tue", value: 0, isCurrentPeriod: false),
-                ChartDataPoint(label: "Wed", value: 44, isCurrentPeriod: false),
-                ChartDataPoint(label: "Thu", value: 0, isCurrentPeriod: false),
-                ChartDataPoint(label: "Fri", value: 55, isCurrentPeriod: true),
-                ChartDataPoint(label: "Sat", value: 35, isCurrentPeriod: false),
-                ChartDataPoint(label: "Sun", value: 0, isCurrentPeriod: false)
-            ]
-        case (.week, .workouts):
-            return [
-                ChartDataPoint(label: "Mon", value: 1, isCurrentPeriod: false),
-                ChartDataPoint(label: "Tue", value: 0, isCurrentPeriod: false),
-                ChartDataPoint(label: "Wed", value: 1, isCurrentPeriod: false),
-                ChartDataPoint(label: "Thu", value: 0, isCurrentPeriod: false),
-                ChartDataPoint(label: "Fri", value: 1, isCurrentPeriod: true),
-                ChartDataPoint(label: "Sat", value: 1, isCurrentPeriod: false),
-                ChartDataPoint(label: "Sun", value: 0, isCurrentPeriod: false)
-            ]
-            
-        // MONTH
-        case (.month, .volume):
-            return [
-                ChartDataPoint(label: "W1", value: 11400, isCurrentPeriod: false),
-                ChartDataPoint(label: "W2", value: 12900, isCurrentPeriod: false),
-                ChartDataPoint(label: "W3", value: 10800, isCurrentPeriod: false),
-                ChartDataPoint(label: "W4", value: 13520, isCurrentPeriod: true)
-            ]
-        case (.month, .duration):
-            return [
-                ChartDataPoint(label: "W1", value: 165, isCurrentPeriod: false),
-                ChartDataPoint(label: "W2", value: 190, isCurrentPeriod: false),
-                ChartDataPoint(label: "W3", value: 155, isCurrentPeriod: false),
-                ChartDataPoint(label: "W4", value: 186, isCurrentPeriod: true)
-            ]
-        case (.month, .workouts):
-            return [
-                ChartDataPoint(label: "W1", value: 3, isCurrentPeriod: false),
-                ChartDataPoint(label: "W2", value: 4, isCurrentPeriod: false),
-                ChartDataPoint(label: "W3", value: 3, isCurrentPeriod: false),
-                ChartDataPoint(label: "W4", value: 4, isCurrentPeriod: true)
-            ]
-            
-        // YEAR
-        case (.year, .volume):
-            return [
-                ChartDataPoint(label: "Jul", value: 38000, isCurrentPeriod: false),
-                ChartDataPoint(label: "Aug", value: 42500, isCurrentPeriod: false),
-                ChartDataPoint(label: "Sep", value: 45100, isCurrentPeriod: false),
-                ChartDataPoint(label: "Oct", value: 41200, isCurrentPeriod: false),
-                ChartDataPoint(label: "Nov", value: 48900, isCurrentPeriod: false),
-                ChartDataPoint(label: "Dec", value: 51400, isCurrentPeriod: true)
-            ]
-        case (.year, .duration):
-            return [
-                ChartDataPoint(label: "Jul", value: 620, isCurrentPeriod: false),
-                ChartDataPoint(label: "Aug", value: 680, isCurrentPeriod: false),
-                ChartDataPoint(label: "Sep", value: 710, isCurrentPeriod: false),
-                ChartDataPoint(label: "Oct", value: 645, isCurrentPeriod: false),
-                ChartDataPoint(label: "Nov", value: 740, isCurrentPeriod: false),
-                ChartDataPoint(label: "Dec", value: 780, isCurrentPeriod: true)
-            ]
-        case (.year, .workouts):
-            return [
-                ChartDataPoint(label: "Jul", value: 13, isCurrentPeriod: false),
-                ChartDataPoint(label: "Aug", value: 15, isCurrentPeriod: false),
-                ChartDataPoint(label: "Sep", value: 16, isCurrentPeriod: false),
-                ChartDataPoint(label: "Oct", value: 14, isCurrentPeriod: false),
-                ChartDataPoint(label: "Nov", value: 16, isCurrentPeriod: false),
-                ChartDataPoint(label: "Dec", value: 17, isCurrentPeriod: true)
-            ]
-        }
+    init() {
+        loadSampleStats()
     }
     
-    var formattedTotalForPeriod: String {
-        let total = chartPoints.reduce(0) { $0 + $1.value }
+    var currentSlide: StatsCarouselSlide {
+        StatsCarouselSlide(rawValue: activeSlideIndex) ?? .volume
+    }
+    
+    private var currentSnapshot: RangeStatsSnapshot? {
+        statsByRange[selectedRange]
+    }
+    
+    var formattedHeroValue: String {
+        guard let snapshot = currentSnapshot else { return "0" }
         let formatter = NumberFormatter()
         formatter.numberStyle = .decimal
         formatter.maximumFractionDigits = 0
-        let formatted = formatter.string(from: NSNumber(value: total)) ?? "\(Int(total))"
-        return "\(formatted) \(selectedMetric.unitLabel)"
-    }
-    
-    var formattedAveragePerSession: String {
-        let activeBars = chartPoints.filter { $0.value > 0 }
-        guard !activeBars.isEmpty else { return "0 \(selectedMetric.unitLabel)" }
-        let avg = activeBars.reduce(0) { $0 + $1.value } / Double(activeBars.count)
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .decimal
-        formatter.maximumFractionDigits = selectedMetric == .workouts ? 1 : 0
-        let formatted = formatter.string(from: NSNumber(value: avg)) ?? "\(Int(avg))"
-        return "\(formatted) \(selectedMetric.unitLabel)"
-    }
-    
-    // Muscle Balance Data
-    
-    var muscleBalance: [MuscleBalanceItem] {
-        let multiplier: Int = {
-            switch selectedRange {
-            case .week:  return 1
-            case .month: return 4
-            case .year:  return 24
-            }
-        }()
         
-        return [
-            MuscleBalanceItem(
-                muscleGroup: "Glutes",
-                setsCount: 14 * multiplier,
-                percentage: 0.34,
-                color: .brandPink
+        switch currentSlide {
+        case .volume:
+            return formatter.string(from: NSNumber(value: snapshot.totalVolumeKg)) ?? "0"
+        case .duration:
+            return formatter.string(from: NSNumber(value: snapshot.totalDurationMinutes)) ?? "0"
+        case .workouts:
+            return "\(snapshot.totalWorkouts)"
+        }
+    }
+    
+    var deltaPercentage: Int {
+        guard let snapshot = currentSnapshot else { return 0 }
+        switch currentSlide {
+        case .volume:   return snapshot.volumeDeltaPercent
+        case .duration: return snapshot.durationDeltaPercent
+        case .workouts: return snapshot.workoutsDeltaPercent
+        }
+    }
+    
+    var deltaCaptionText: String {
+        let sign = deltaPercentage >= 0 ? "+" : ""
+        return "\(sign)\(deltaPercentage)% from \(selectedRange.comparisonPeriodLabel)"
+    }
+    
+    var activeBarPoints: [StatBarPoint] {
+        guard let snapshot = currentSnapshot else { return [] }
+        let values: [Double]
+        switch currentSlide {
+        case .volume:   values = snapshot.volumeSeries
+        case .duration: values = snapshot.durationSeries
+        case .workouts: values = snapshot.workoutsSeries
+        }
+        return values.enumerated().map { StatBarPoint(id: $0.offset, value: $0.element) }
+    }
+    
+    var muscleBalanceItems: [MuscleBalanceRowData] {
+        currentSnapshot?.muscleBalance ?? []
+    }
+    
+    func goToPreviousSlide() {
+        let count = StatsCarouselSlide.allCases.count
+        activeSlideIndex = (activeSlideIndex - 1 + count) % count
+    }
+    
+    func goToNextSlide() {
+        let count = StatsCarouselSlide.allCases.count
+        activeSlideIndex = (activeSlideIndex + 1) % count
+    }
+    
+    func loadSampleStats() {
+        statsByRange = [
+            .week: RangeStatsSnapshot(
+                totalVolumeKg: 4820,
+                volumeDeltaPercent: 8,
+                volumeSeries: [950, 0, 1200, 820, 0, 1100, 750],
+                totalDurationMinutes: 185,
+                durationDeltaPercent: 5,
+                durationSeries: [45, 0, 50, 35, 0, 30, 25],
+                totalWorkouts: 4,
+                workoutsDeltaPercent: 12,
+                workoutsSeries: [1, 0, 1, 1, 0, 1, 0],
+                muscleBalance: [
+                    MuscleBalanceRowData(name: "Glutes", percentage: 88),
+                    MuscleBalanceRowData(name: "Legs", percentage: 74),
+                    MuscleBalanceRowData(name: "Core", percentage: 60),
+                    MuscleBalanceRowData(name: "Upper body", percentage: 44),
+                    MuscleBalanceRowData(name: "Back", percentage: 36)
+                ]
             ),
-            MuscleBalanceItem(
-                muscleGroup: "Legs",
-                setsCount: 11 * multiplier,
-                percentage: 0.27,
-                color: Color(red: 1.0, green: 0.45, blue: 0.35)
+            .month: RangeStatsSnapshot(
+                totalVolumeKg: 18420,
+                volumeDeltaPercent: 14,
+                volumeSeries: [
+                    620, 880, 740, 1100, 920, 1340, 980, 1180,
+                    790, 1050, 1420, 1150, 860, 1290, 1080, 940,
+                    1210, 830, 1160, 1390, 970, 1120, 890, 1260
+                ],
+                totalDurationMinutes: 740,
+                durationDeltaPercent: 11,
+                durationSeries: [
+                    35, 45, 40, 55, 48, 60, 42, 52,
+                    38, 46, 58, 50, 40, 54, 48, 44,
+                    50, 36, 52, 62, 45, 49, 41, 56
+                ],
+                totalWorkouts: 16,
+                workoutsDeltaPercent: 18,
+                workoutsSeries: [
+                    1, 1, 0, 1, 1, 1, 0, 1,
+                    1, 0, 1, 1, 1, 1, 0, 1,
+                    1, 0, 1, 1, 1, 0, 1, 1
+                ],
+                muscleBalance: [
+                    MuscleBalanceRowData(name: "Glutes", percentage: 84),
+                    MuscleBalanceRowData(name: "Legs", percentage: 72),
+                    MuscleBalanceRowData(name: "Core", percentage: 58),
+                    MuscleBalanceRowData(name: "Upper body", percentage: 46),
+                    MuscleBalanceRowData(name: "Back", percentage: 39)
+                ]
             ),
-            MuscleBalanceItem(
-                muscleGroup: "Back",
-                setsCount: 7 * multiplier,
-                percentage: 0.17,
-                color: Color(red: 0.55, green: 0.42, blue: 0.92)
-            ),
-            MuscleBalanceItem(
-                muscleGroup: "Shoulders",
-                setsCount: 5 * multiplier,
-                percentage: 0.12,
-                color: Color(red: 0.25, green: 0.72, blue: 0.65)
-            ),
-            MuscleBalanceItem(
-                muscleGroup: "Core",
-                setsCount: 4 * multiplier,
-                percentage: 0.10,
-                color: Color(red: 0.95, green: 0.68, blue: 0.22)
+            .year: RangeStatsSnapshot(
+                totalVolumeKg: 214600,
+                volumeDeltaPercent: 24,
+                volumeSeries: [
+                    14200, 15800, 16400, 15100, 17900, 18420,
+                    17200, 19100, 18600, 20300, 19800, 21780
+                ],
+                totalDurationMinutes: 8640,
+                durationDeltaPercent: 19,
+                durationSeries: [
+                    610, 650, 680, 640, 720, 740,
+                    700, 760, 750, 810, 790, 890
+                ],
+                totalWorkouts: 186,
+                workoutsDeltaPercent: 21,
+                workoutsSeries: [
+                    13, 14, 15, 14, 16, 16,
+                    15, 17, 16, 17, 16, 17
+                ],
+                muscleBalance: [
+                    MuscleBalanceRowData(name: "Glutes", percentage: 86),
+                    MuscleBalanceRowData(name: "Legs", percentage: 75),
+                    MuscleBalanceRowData(name: "Core", percentage: 62),
+                    MuscleBalanceRowData(name: "Upper body", percentage: 48),
+                    MuscleBalanceRowData(name: "Back", percentage: 41)
+                ]
             )
         ]
+    }
+    
+    @MainActor
+    func loadStats() async {
+        // Placeholder ready to swap with API call later
     }
 }
