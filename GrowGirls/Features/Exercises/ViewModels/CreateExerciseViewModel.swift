@@ -10,8 +10,16 @@ enum ExerciseMediaType: String, CaseIterable, Identifiable {
     var iconName: String {
         switch self {
         case .photo: return "photo"
-        case .gif: return "sparkles.rectangle.stack"
-        case .video: return "video.fill"
+        case .gif: return "play"
+        case .video: return "video"
+        }
+    }
+    
+    var uploadPromptLabel: String {
+        switch self {
+        case .photo: return "Upload photo"
+        case .gif: return "Upload GIF"
+        case .video: return "Upload video"
         }
     }
     
@@ -26,33 +34,42 @@ final class CreateExerciseViewModel {
     var selectedMuscleGroup: String = "Glutes"
     var instructions: String = ""
     var selectedMediaType: ExerciseMediaType = .photo
+    var selectedMediaData: Data? = nil
+    var selectedMediaFileName: String? = nil
     var mediaUrl: String = ""
     
-    var availableMuscleGroups: [String] = [
-        "Glutes", "Legs", "Core", "Shoulders", "Back", "Chest", "Arms"
-    ]
+    var availableMuscleGroups: [String] = []
     
     var isSubmitting: Bool = false
     var errorMessage: String?
     
+    init() {
+        loadSampleMuscleGroups()
+    }
+    
     var isFormValid: Bool {
-        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
-        !instructions.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+    
+    var hasSelectedMedia: Bool {
+        selectedMediaData != nil || !mediaUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+    
+    func loadSampleMuscleGroups() {
+        availableMuscleGroups = [
+            "Glutes", "Legs", "Hamstrings", "Core", "Chest", "Back", "Shoulders", "Arms"
+        ]
+    }
+    
+    func clearSelectedMedia() {
+        selectedMediaData = nil
+        selectedMediaFileName = nil
+        mediaUrl = ""
     }
     
     @MainActor
     func loadMuscleGroups() async {
-        do {
-            let fetched = try await ExerciseService.shared.fetchMuscleGroups()
-            if !fetched.isEmpty {
-                self.availableMuscleGroups = fetched.map { $0.capitalized }
-                if !availableMuscleGroups.contains(selectedMuscleGroup), let first = availableMuscleGroups.first {
-                    selectedMuscleGroup = first
-                }
-            }
-        } catch {
-            // keep default muscle groups fallback
-        }
+        // Placeholder ready to swap with GET /exercises/muscle-groups endpoint
     }
     
     @MainActor
@@ -62,17 +79,20 @@ final class CreateExerciseViewModel {
         errorMessage = nil
         defer { isSubmitting = false }
         
-        do {
-            return try await ExerciseService.shared.createExercise(
-                name: name,
-                muscleGroup: selectedMuscleGroup,
-                instructions: instructions,
-                mediaUrl: mediaUrl.isEmpty ? nil : mediaUrl,
-                mediaType: selectedMediaType.apiValue
-            )
-        } catch {
-            errorMessage = "Failed to save exercise. Please check your connection and try again."
-            return nil
-        }
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedInstructions = instructions.trimmingCharacters(in: .whitespacesAndNewlines)
+        
+        // Placeholder ready to swap with multipart POST /exercises endpoint (uploading selectedMediaData + metadata)
+        return Exercise(
+            id: "ex_\(UUID().uuidString.prefix(8))",
+            name: trimmedName,
+            muscleGroup: selectedMuscleGroup.lowercased(),
+            instructions: trimmedInstructions.isEmpty
+                ? "Maintain controlled tempo and full range of motion."
+                : trimmedInstructions,
+            mediaUrl: mediaUrl.isEmpty ? nil : mediaUrl,
+            mediaType: selectedMediaType.apiValue,
+            isFavorite: false
+        )
     }
 }

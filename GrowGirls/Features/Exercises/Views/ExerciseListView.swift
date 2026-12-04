@@ -23,7 +23,7 @@ struct ExerciseListView: View {
         ZStack(alignment: .bottom) {
             Color.appBackground.ignoresSafeArea()
             
-            VStack(spacing: 16) {
+            VStack(spacing: 14) {
                 headerView
                 searchBar
                 muscleGroupPills
@@ -34,8 +34,8 @@ struct ExerciseListView: View {
                         .tint(.brandPink)
                     Spacer()
                 } else {
-                    ScrollView {
-                        LazyVGrid(columns: columns, spacing: 16) {
+                    ScrollView(showsIndicators: false) {
+                        LazyVGrid(columns: columns, spacing: 14) {
                             ForEach(viewModel.exercises) { exercise in
                                 ExerciseCardView(
                                     exercise: exercise,
@@ -55,19 +55,19 @@ struct ExerciseListView: View {
                             }
                         }
                         .padding(.horizontal, 20)
-                        .padding(.bottom, isSelectionMode ? 90 : 24)
+                        .padding(.top, 2)
+                        .padding(.bottom, isSelectionMode ? 90 : 32)
                     }
                 }
             }
             
-            // confirm selection button in selection mode
             if case .selection(let onConfirm) = mode, !viewModel.selectedExerciseIDs.isEmpty {
                 Button {
-                    let chosen = viewModel.exercises.filter { viewModel.selectedExerciseIDs.contains($0.id) }
+                    let chosen = viewModel.allExercises.filter { viewModel.selectedExerciseIDs.contains($0.id) }
                     onConfirm(chosen)
                     dismiss()
                 } label: {
-                    Text("Add \(viewModel.selectedExerciseIDs.count) exercises")
+                    Text("Add \(viewModel.selectedExerciseIDs.count) \(viewModel.selectedExerciseIDs.count == 1 ? "exercise" : "exercises")")
                         .font(.headline)
                         .foregroundColor(.white)
                         .frame(maxWidth: .infinity)
@@ -83,6 +83,9 @@ struct ExerciseListView: View {
         .navigationBarHidden(true)
         .navigationDestination(item: $selectedDetailExercise) { exercise in
             ExerciseDetailView(exercise: exercise) { newFavoriteState in
+                if let allIdx = viewModel.allExercises.firstIndex(where: { $0.id == exercise.id }) {
+                    viewModel.allExercises[allIdx].isFavorite = newFavoriteState
+                }
                 if let idx = viewModel.exercises.firstIndex(where: { $0.id == exercise.id }) {
                     viewModel.exercises[idx].isFavorite = newFavoriteState
                 }
@@ -90,7 +93,7 @@ struct ExerciseListView: View {
         }
         .sheet(isPresented: $isShowingCreateSheet) {
             CreateExerciseView { newExercise in
-                viewModel.exercises.insert(newExercise, at: 0)
+                viewModel.addCreatedExercise(newExercise)
             }
         }
         .task {
@@ -109,15 +112,13 @@ struct ExerciseListView: View {
         return false
     }
     
-    // subviews
-    
     private var headerView: some View {
         HStack {
             Button {
                 dismiss()
             } label: {
                 Image(systemName: "chevron.left")
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundColor(.primary)
                     .frame(width: 40, height: 40)
                     .background(Color.white)
@@ -127,6 +128,7 @@ struct ExerciseListView: View {
             
             Text(isSelectionMode ? "Select exercises" : "Exercises")
                 .font(.title2.bold())
+                .foregroundColor(.primary)
                 .padding(.leading, 8)
             
             Spacer()
@@ -140,7 +142,7 @@ struct ExerciseListView: View {
                     }
                 } label: {
                     Image(systemName: "plus")
-                        .font(.system(size: 18, weight: .bold))
+                        .font(.system(size: 17, weight: .bold))
                         .foregroundColor(.white)
                         .frame(width: 40, height: 40)
                         .background(Color.brandPink)
@@ -156,9 +158,11 @@ struct ExerciseListView: View {
     private var searchBar: some View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass")
-                .foregroundColor(.gray)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundColor(.secondary)
             
             TextField("Search exercises", text: $viewModel.searchText)
+                .font(.subheadline)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
             
@@ -175,13 +179,16 @@ struct ExerciseListView: View {
         .padding(.vertical, 12)
         .background(Color.white)
         .clipShape(RoundedRectangle(cornerRadius: 16))
-        .shadow(color: .black.opacity(0.03), radius: 6, y: 2)
+        .overlay(
+            RoundedRectangle(cornerRadius: 16)
+                .stroke(Color.gray.opacity(0.1), lineWidth: 1)
+        )
         .padding(.horizontal, 20)
     }
     
     private var muscleGroupPills: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 ForEach(viewModel.muscleGroups, id: \.self) { group in
                     let isSelected = viewModel.selectedMuscleGroup == group
                     
@@ -191,25 +198,24 @@ struct ExerciseListView: View {
                         }
                     } label: {
                         Text(group)
-                            .font(.subheadline.weight(isSelected ? .semibold : .regular))
-                            .foregroundColor(isSelected ? .white : .primary.opacity(0.75))
-                            .padding(.horizontal, 18)
+                            .font(.caption.weight(isSelected ? .bold : .medium))
+                            .foregroundColor(isSelected ? .white : .primary.opacity(0.65))
+                            .padding(.horizontal, 16)
                             .padding(.vertical, 9)
                             .background(isSelected ? Color.brandPink : Color.white)
                             .clipShape(Capsule())
                             .overlay(
                                 Capsule()
-                                    .stroke(isSelected ? Color.clear : Color.gray.opacity(0.15), lineWidth: 1)
+                                    .stroke(isSelected ? Color.clear : Color.gray.opacity(0.14), lineWidth: 1)
                             )
                     }
+                    .buttonStyle(.plain)
                 }
             }
             .padding(.horizontal, 20)
         }
     }
 }
-
-// single exercise card view
 
 struct ExerciseCardView: View {
     let exercise: Exercise
@@ -220,7 +226,6 @@ struct ExerciseCardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ZStack(alignment: .topTrailing) {
-                // exercise image or placeholder
                 Group {
                     if let urlString = exercise.mediaUrl, let url = URL(string: urlString) {
                         AsyncImage(url: url) { image in
@@ -234,11 +239,10 @@ struct ExerciseCardView: View {
                         placeholderImage
                     }
                 }
-                .frame(height: 135)
+                .frame(height: 132)
                 .frame(maxWidth: .infinity)
                 .clipped()
                 
-                // top right corner - checkmark in selection mode or favorite heart in browsing mode
                 if isSelectionMode {
                     Image(systemName: isSelected ? "checkmark.circle.fill" : "plus.circle.fill")
                         .font(.system(size: 24))
@@ -248,18 +252,18 @@ struct ExerciseCardView: View {
                 } else {
                     Button(action: onFavoriteTap) {
                         Image(systemName: (exercise.isFavorite ?? false) ? "heart.fill" : "heart")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundColor((exercise.isFavorite ?? false) ? .brandPink : .gray)
-                            .frame(width: 32, height: 32)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor((exercise.isFavorite ?? false) ? .brandPink : .gray.opacity(0.75))
+                            .frame(width: 30, height: 30)
                             .background(Color.white)
                             .clipShape(Circle())
-                            .shadow(color: .black.opacity(0.1), radius: 4, y: 2)
+                            .shadow(color: .black.opacity(0.08), radius: 4, y: 2)
                     }
-                    .padding(10)
+                    .padding(8)
                 }
             }
             
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(exercise.name)
                     .font(.subheadline.bold())
                     .foregroundColor(.primary)
@@ -272,12 +276,12 @@ struct ExerciseCardView: View {
             .padding(12)
         }
         .background(Color.white)
-        .clipShape(RoundedRectangle(cornerRadius: 18))
+        .clipShape(RoundedRectangle(cornerRadius: 20))
         .overlay(
-            RoundedRectangle(cornerRadius: 18)
-                .stroke(isSelected && isSelectionMode ? Color.brandPink : Color.clear, lineWidth: 2)
+            RoundedRectangle(cornerRadius: 20)
+                .stroke(isSelected && isSelectionMode ? Color.brandPink : Color.gray.opacity(0.08), lineWidth: isSelected && isSelectionMode ? 2 : 1)
         )
-        .shadow(color: .black.opacity(0.04), radius: 8, y: 3)
+        .shadow(color: .black.opacity(0.03), radius: 6, y: 2)
     }
     
     private var placeholderImage: some View {

@@ -9,10 +9,25 @@ final class ExerciseDetailViewModel {
     
     init(exercise: Exercise, personalBest: ExercisePersonalBest? = nil) {
         self.exercise = exercise
-        self.personalBest = personalBest
+        if let personalBest {
+            self.personalBest = personalBest
+        } else {
+            loadSamplePersonalBest()
+        }
     }
     
-    // making instruction steps more readable by splitting them into an array of strings
+    var isFavorite: Bool {
+        exercise.isFavorite ?? false
+    }
+    
+    var muscleTagLabel: String {
+        exercise.muscleGroup.capitalized
+    }
+    
+    var secondaryTagLabel: String {
+        "Technique"
+    }
+    
     var instructionSteps: [String] {
         exercise.instructions
             .components(separatedBy: .newlines)
@@ -20,17 +35,36 @@ final class ExerciseDetailViewModel {
             .filter { !$0.isEmpty }
     }
     
+    var formattedLastPerformance: String {
+        guard let pb = personalBest else {
+            return "12 kg · 8 reps"
+        }
+        let weightText = pb.weightKg.truncatingRemainder(dividingBy: 1) == 0
+            ? "\(Int(pb.weightKg))"
+            : String(format: "%.1f", pb.weightKg)
+        return "\(weightText) kg · \(pb.reps) reps"
+    }
+    
+    var hasPersonalBestBadge: Bool {
+        personalBest != nil
+    }
+    
+    func loadSamplePersonalBest() {
+        let name = exercise.name.lowercased()
+        if name.contains("hip thrust") {
+            personalBest = ExercisePersonalBest(weightKg: 90, reps: 10, achievedAt: Date())
+        } else if name.contains("squat") {
+            personalBest = ExercisePersonalBest(weightKg: 24, reps: 12, achievedAt: Date())
+        } else if name.contains("deadlift") {
+            personalBest = ExercisePersonalBest(weightKg: 65, reps: 12, achievedAt: Date())
+        } else {
+            personalBest = ExercisePersonalBest(weightKg: 12, reps: 8, achievedAt: Date())
+        }
+    }
+    
     @MainActor
     func refreshDetail() async {
-        isLoading = true
-        defer { isLoading = false }
-        
-        do {
-            let updated = try await ExerciseService.shared.fetchExerciseDetail(id: exercise.id)
-            self.exercise = updated
-        } catch {
-            self.errorMessage = error.localizedDescription
-        }
+        // Placeholder ready to swap with GET /exercises/:id and GET /exercises/:id/personal-best endpoints
     }
     
     @MainActor
@@ -38,13 +72,6 @@ final class ExerciseDetailViewModel {
         let currentStatus = exercise.isFavorite ?? false
         exercise.isFavorite = !currentStatus
         
-        do {
-            try await ExerciseService.shared.toggleFavorite(
-                exerciseId: exercise.id,
-                isCurrentlyFavorite: currentStatus
-            )
-        } catch {
-            exercise.isFavorite = currentStatus
-        }
+        // Placeholder ready to swap with POST / DELETE /exercises/:id/favorite endpoint
     }
 }

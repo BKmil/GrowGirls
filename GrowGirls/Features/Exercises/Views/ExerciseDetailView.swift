@@ -4,7 +4,6 @@ struct ExerciseDetailView: View {
     @State private var viewModel: ExerciseDetailViewModel
     @Environment(\.dismiss) private var dismiss
     
-    /// favourite change callback, useful for updating the list view when the user toggles favorite status in the detail view
     var onFavoriteChanged: ((Bool) -> Void)?
     
     init(
@@ -20,25 +19,24 @@ struct ExerciseDetailView: View {
     }
     
     var body: some View {
-        ZStack(alignment: .top) {
+        ZStack {
             Color.appBackground.ignoresSafeArea()
             
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 20) {
-                    mediaPreviewSection
-                    
-                    VStack(alignment: .leading, spacing: 20) {
-                        titleAndTagsSection
-                        personalBestCard
+            VStack(spacing: 14) {
+                headerBar
+                
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 18) {
+                        mediaCardSection
+                        tagsRowSection
                         howToPerformSection
+                        lastPerformanceCard
                     }
                     .padding(.horizontal, 20)
+                    .padding(.top, 4)
                     .padding(.bottom, 32)
                 }
             }
-            .ignoresSafeArea(edges: .top)
-            
-            topNavigationOverlay
         }
         .navigationBarHidden(true)
         .task {
@@ -46,45 +44,48 @@ struct ExerciseDetailView: View {
         }
     }
     
-    // subviews
-    
-    private var topNavigationOverlay: some View {
-        HStack {
+    private var headerBar: some View {
+        HStack(spacing: 12) {
             Button {
                 dismiss()
             } label: {
                 Image(systemName: "chevron.left")
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundColor(.primary)
                     .frame(width: 40, height: 40)
                     .background(Color.white)
                     .clipShape(Circle())
-                    .shadow(color: .black.opacity(0.08), radius: 6, y: 2)
+                    .shadow(color: .black.opacity(0.04), radius: 4, y: 2)
             }
+            
+            Text(viewModel.exercise.name)
+                .font(.title2.bold())
+                .foregroundColor(.primary)
+                .lineLimit(1)
             
             Spacer()
             
             Button {
                 Task {
                     await viewModel.toggleFavorite()
-                    onFavoriteChanged?(viewModel.exercise.isFavorite ?? false)
+                    onFavoriteChanged?(viewModel.isFavorite)
                 }
             } label: {
-                Image(systemName: (viewModel.exercise.isFavorite ?? false) ? "heart.fill" : "heart")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundColor((viewModel.exercise.isFavorite ?? false) ? .brandPink : .gray)
+                Image(systemName: viewModel.isFavorite ? "heart.fill" : "heart")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(viewModel.isFavorite ? Color.brandPink : .gray.opacity(0.75))
                     .frame(width: 40, height: 40)
                     .background(Color.white)
                     .clipShape(Circle())
-                    .shadow(color: .black.opacity(0.08), radius: 6, y: 2)
+                    .shadow(color: .black.opacity(0.04), radius: 4, y: 2)
             }
         }
         .padding(.horizontal, 20)
-        .padding(.top, 12)
+        .padding(.top, 8)
     }
     
-    private var mediaPreviewSection: some View {
-        ZStack(alignment: .bottom) {
+    private var mediaCardSection: some View {
+        Group {
             if let urlString = viewModel.exercise.mediaUrl, let url = URL(string: urlString) {
                 AsyncImage(url: url) { image in
                     image
@@ -96,142 +97,97 @@ struct ExerciseDetailView: View {
             } else {
                 mediaPlaceholder
             }
-            
-            // gradient overlay, may be cool
-            LinearGradient(
-                colors: [.clear, Color.appBackground.opacity(0.85), Color.appBackground],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .frame(height: 44)
         }
-        .frame(height: 290)
+        .frame(height: 220)
         .frame(maxWidth: .infinity)
-        .clipped()
+        .clipShape(RoundedRectangle(cornerRadius: 24))
+        .shadow(color: .black.opacity(0.04), radius: 8, y: 3)
     }
     
     private var mediaPlaceholder: some View {
         ZStack {
-            Color.white
+            RoundedRectangle(cornerRadius: 24)
+                .fill(Color.white)
+            
             VStack(spacing: 10) {
                 Image(systemName: viewModel.exercise.mediaType == "video" ? "play.circle.fill" : "dumbbell.fill")
-                    .font(.system(size: 42))
-                    .foregroundColor(.brandPink.opacity(0.45))
-                Text("No media preview")
+                    .font(.system(size: 38))
+                    .foregroundColor(Color.brandPink.opacity(0.45))
+                
+                Text("Exercise media preview")
                     .font(.caption)
                     .foregroundColor(.secondary)
             }
         }
     }
     
-    private var titleAndTagsSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(viewModel.exercise.name)
-                .font(.title.bold())
-                .foregroundColor(.primary)
+    private var tagsRowSection: some View {
+        HStack(spacing: 10) {
+            Text(viewModel.muscleTagLabel)
+                .font(.caption.bold())
+                .foregroundColor(.white)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 9)
+                .background(Color.brandPink)
+                .clipShape(Capsule())
             
-            HStack(spacing: 8) {
-                Text(viewModel.exercise.muscleGroup.capitalized)
-                    .font(.caption.weight(.semibold))
-                    .foregroundColor(.brandPink)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 6)
-                    .background(Color.brandPink.opacity(0.12))
-                    .clipShape(Capsule())
-                
-                if let mediaType = viewModel.exercise.mediaType {
-                    Text(mediaType.capitalized)
-                        .font(.caption.weight(.medium))
-                        .foregroundColor(.secondary)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(Color.white)
-                        .clipShape(Capsule())
-                        .overlay(
-                            Capsule()
-                                .stroke(Color.gray.opacity(0.15), lineWidth: 1)
-                        )
-                }
-            }
-        }
-    }
-    
-    private var personalBestCard: some View {
-        HStack(spacing: 14) {
-            ZStack {
-                Circle()
-                    .fill(Color.brandPink.opacity(0.12))
-                    .frame(width: 48, height: 48)
-                
-                Image(systemName: "trophy.fill")
-                    .font(.system(size: 20))
-                    .foregroundColor(.brandPink)
-            }
-            
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Personal Best (PR)")
-                    .font(.caption.weight(.medium))
-                    .foregroundColor(.secondary)
-                
-                if let pr = viewModel.personalBest {
-                    Text(pr.formattedSummary)
-                        .font(.headline.bold())
-                        .foregroundColor(.primary)
-                    
-                    if let date = pr.achievedAt {
-                        Text(date.formatted(date: .abbreviated, time: .omitted))
-                            .font(.caption2)
-                            .foregroundColor(.secondary)
-                    }
-                } else {
-                    Text("No PR recorded yet")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundColor(.primary.opacity(0.75))
-                }
-            }
+            Text(viewModel.secondaryTagLabel)
+                .font(.caption.weight(.medium))
+                .foregroundColor(.secondary)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 9)
+                .background(Color.white)
+                .clipShape(Capsule())
+                .overlay(
+                    Capsule()
+                        .stroke(Color.gray.opacity(0.14), lineWidth: 1)
+                )
             
             Spacer()
         }
-        .padding(16)
-        .background(Color.white)
-        .clipShape(RoundedRectangle(cornerRadius: 18))
-        .shadow(color: .black.opacity(0.04), radius: 8, y: 3)
     }
     
     private var howToPerformSection: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 8) {
             Text("How to perform")
                 .font(.headline.bold())
                 .foregroundColor(.primary)
             
-            VStack(alignment: .leading, spacing: 14) {
-                if viewModel.instructionSteps.isEmpty {
-                    Text("No technique instructions provided.")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-                } else {
-                    ForEach(Array(viewModel.instructionSteps.enumerated()), id: \.offset) { index, step in
-                        HStack(alignment: .top, spacing: 12) {
-                            Text("\(index + 1)")
-                                .font(.caption.bold())
-                                .foregroundColor(.white)
-                                .frame(width: 24, height: 24)
-                                .background(Color.brandPink)
-                                .clipShape(Circle())
-                            
-                            Text(step)
-                                .font(.subheadline)
-                                .foregroundColor(.primary.opacity(0.85))
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                }
-            }
-            .padding(18)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.white)
-            .clipShape(RoundedRectangle(cornerRadius: 18))
-            .shadow(color: .black.opacity(0.04), radius: 8, y: 3)
+            Text(viewModel.exercise.instructions)
+                .font(.subheadline)
+                .foregroundColor(.secondary)
+                .lineSpacing(3)
+                .fixedSize(horizontal: false, vertical: true)
         }
+        .padding(.top, 2)
+    }
+    
+    private var lastPerformanceCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("LAST PERFORMANCE")
+                .font(.system(size: 10, weight: .bold))
+                .tracking(0.6)
+                .foregroundColor(.secondary)
+            
+            Text(viewModel.formattedLastPerformance)
+                .font(.title3.bold())
+                .foregroundColor(.primary)
+            
+            if viewModel.hasPersonalBestBadge {
+                Text("Personal best")
+                    .font(.caption.weight(.semibold))
+                    .foregroundColor(Color.positiveMint)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(18)
+        .background(Color.white)
+        .clipShape(RoundedRectangle(cornerRadius: 20))
+        .overlay(
+            RoundedRectangle(cornerRadius: 20)
+                .stroke(Color.gray.opacity(0.08), lineWidth: 1)
+        )
+        .shadow(color: .black.opacity(0.02), radius: 6, y: 2)
+        .padding(.top, 4)
     }
 }

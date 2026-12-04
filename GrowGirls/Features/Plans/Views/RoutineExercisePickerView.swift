@@ -7,7 +7,6 @@ struct RoutineExercisePickerView: View {
     let alreadySelectedIDs: Set<String>
     let onConfirmSelection: ([Exercise]) -> Void
     
-    // Keeps full exercise objects across filter changes so user doesn't lose selections when switching muscle pills
     @State private var selectedExercisesMap: [String: Exercise] = [:]
     
     var body: some View {
@@ -39,14 +38,14 @@ struct RoutineExercisePickerView: View {
                     Spacer()
                 } else {
                     ScrollView(showsIndicators: false) {
-                        VStack(spacing: 10) {
+                        VStack(spacing: 12) {
                             ForEach(viewModel.exercises) { exercise in
                                 let isAlreadyInPlan = alreadySelectedIDs.contains(exercise.id)
                                 let isSelected = selectedExercisesMap[exercise.id] != nil || isAlreadyInPlan
                                 
                                 Button {
                                     guard !isAlreadyInPlan else { return }
-                                    withAnimation(.easeInOut(duration: 0.12)) {
+                                    withAnimation(.easeInOut(duration: 0.14)) {
                                         if selectedExercisesMap[exercise.id] != nil {
                                             selectedExercisesMap.removeValue(forKey: exercise.id)
                                         } else {
@@ -55,15 +54,7 @@ struct RoutineExercisePickerView: View {
                                     }
                                 } label: {
                                     HStack(spacing: 14) {
-                                        ZStack {
-                                            RoundedRectangle(cornerRadius: 12)
-                                                .fill(Color.appBackground)
-                                                .frame(width: 48, height: 48)
-                                            
-                                            Image(systemName: "dumbbell.fill")
-                                                .font(.subheadline)
-                                                .foregroundColor(.brandPink.opacity(0.7))
-                                        }
+                                        exerciseThumbnailView(for: exercise)
                                         
                                         VStack(alignment: .leading, spacing: 3) {
                                             Text(exercise.name)
@@ -86,19 +77,35 @@ struct RoutineExercisePickerView: View {
                                         
                                         Spacer()
                                         
-                                        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                                            .font(.system(size: 22))
-                                            .foregroundColor(isAlreadyInPlan ? .brandPink.opacity(0.45) : (isSelected ? .brandPink : .gray.opacity(0.35)))
+                                        ZStack {
+                                            Circle()
+                                                .fill(
+                                                    isAlreadyInPlan
+                                                    ? Color.brandPink.opacity(0.45)
+                                                    : (isSelected ? Color.brandPink : Color.brandPink.opacity(0.12))
+                                                )
+                                                .frame(width: 30, height: 30)
+                                            
+                                            Image(systemName: isSelected ? "checkmark" : "plus")
+                                                .font(.system(size: 12, weight: .bold))
+                                                .foregroundColor(isSelected ? .white : Color.brandPink)
+                                        }
                                     }
                                     .padding(12)
                                     .background(Color.white)
-                                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                                    .clipShape(RoundedRectangle(cornerRadius: 18))
                                     .overlay(
-                                        RoundedRectangle(cornerRadius: 16)
-                                            .stroke(isSelected && !isAlreadyInPlan ? Color.brandPink.opacity(0.5) : Color.clear, lineWidth: 1.5)
+                                        RoundedRectangle(cornerRadius: 18)
+                                            .stroke(
+                                                isSelected && !isAlreadyInPlan
+                                                ? Color.brandPink.opacity(0.3)
+                                                : Color.gray.opacity(0.08),
+                                                lineWidth: 1
+                                            )
                                     )
-                                    .shadow(color: .black.opacity(0.03), radius: 5, y: 2)
+                                    .shadow(color: .black.opacity(0.02), radius: 5, y: 2)
                                 }
+                                .buttonStyle(.plain)
                                 .disabled(isAlreadyInPlan)
                             }
                         }
@@ -138,15 +145,13 @@ struct RoutineExercisePickerView: View {
         }
     }
     
-    // Subviews
-    
     private var headerView: some View {
         HStack {
             Button {
                 dismiss()
             } label: {
                 Image(systemName: "chevron.left")
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundColor(.primary)
                     .frame(width: 40, height: 40)
                     .background(Color.white)
@@ -154,17 +159,20 @@ struct RoutineExercisePickerView: View {
                     .shadow(color: .black.opacity(0.04), radius: 4, y: 2)
             }
             
-            Text("Select Exercises")
-                .font(.title3.bold())
+            Text("Add exercises")
+                .font(.title2.bold())
+                .foregroundColor(.primary)
                 .padding(.leading, 8)
             
             Spacer()
             
             if !selectedExercisesMap.isEmpty {
                 Button("Clear") {
-                    selectedExercisesMap.removeAll()
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        selectedExercisesMap.removeAll()
+                    }
                 }
-                .font(.caption.bold())
+                .font(.subheadline.weight(.semibold))
                 .foregroundColor(.brandPink)
             }
         }
@@ -175,9 +183,11 @@ struct RoutineExercisePickerView: View {
     private var searchBar: some View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass")
-                .foregroundColor(.gray)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundColor(.secondary)
             
-            TextField("Search by name...", text: $viewModel.searchText)
+            TextField("Search exercises", text: $viewModel.searchText)
+                .font(.subheadline)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
             
@@ -194,13 +204,16 @@ struct RoutineExercisePickerView: View {
         .padding(.vertical, 12)
         .background(Color.white)
         .clipShape(RoundedRectangle(cornerRadius: 16))
-        .shadow(color: .black.opacity(0.03), radius: 6, y: 2)
+        .overlay(
+            RoundedRectangle(cornerRadius: 16)
+                .stroke(Color.gray.opacity(0.1), lineWidth: 1)
+        )
         .padding(.horizontal, 20)
     }
     
     private var muscleGroupPills: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 ForEach(viewModel.muscleGroups, id: \.self) { group in
                     let isSelected = viewModel.selectedMuscleGroup == group
                     
@@ -210,20 +223,50 @@ struct RoutineExercisePickerView: View {
                         }
                     } label: {
                         Text(group)
-                            .font(.subheadline.weight(isSelected ? .semibold : .regular))
-                            .foregroundColor(isSelected ? .white : .primary.opacity(0.75))
-                            .padding(.horizontal, 18)
+                            .font(.caption.weight(isSelected ? .bold : .medium))
+                            .foregroundColor(isSelected ? .white : .primary.opacity(0.65))
+                            .padding(.horizontal, 16)
                             .padding(.vertical, 9)
                             .background(isSelected ? Color.brandPink : Color.white)
                             .clipShape(Capsule())
                             .overlay(
                                 Capsule()
-                                    .stroke(isSelected ? Color.clear : Color.gray.opacity(0.15), lineWidth: 1)
+                                    .stroke(isSelected ? Color.clear : Color.gray.opacity(0.14), lineWidth: 1)
                             )
                     }
+                    .buttonStyle(.plain)
                 }
             }
             .padding(.horizontal, 20)
+        }
+    }
+    
+    private func exerciseThumbnailView(for exercise: Exercise) -> some View {
+        Group {
+            if let urlString = exercise.mediaUrl, let url = URL(string: urlString) {
+                AsyncImage(url: url) { image in
+                    image
+                        .resizable()
+                        .scaledToFill()
+                } placeholder: {
+                    thumbnailPlaceholder
+                }
+            } else {
+                thumbnailPlaceholder
+            }
+        }
+        .frame(width: 48, height: 48)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+    }
+    
+    private var thumbnailPlaceholder: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 12)
+                .fill(Color.brandPink.opacity(0.12))
+            
+            Image(systemName: "dumbbell.fill")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundColor(.brandPink)
         }
     }
 }
