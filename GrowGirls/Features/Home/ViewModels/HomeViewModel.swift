@@ -31,6 +31,7 @@ final class HomeViewModel {
     var todaysWorkout: WorkoutPlan?
     var weeklyMetrics: [WeeklyRingMetric] = []
     var recentHistory: [WorkoutHistorySummary] = []
+    var isLoading: Bool = false
     
     init() {
         loadSampleDashboardData()
@@ -50,8 +51,9 @@ final class HomeViewModel {
     }
     
     func loadSampleDashboardData() {
-        userName = "Maya"
-        userAvatarUrl = nil
+        let storedFullName = UserDefaults.standard.string(forKey: "user_full_name") ?? "Maya Rose"
+        userName = storedFullName.components(separatedBy: " ").first ?? storedFullName
+        userAvatarUrl = UserDefaults.standard.string(forKey: "user_avatar_url")
         scheduledTimeLabel = "TODAY · 5:30 PM"
         
         todaysWorkout = WorkoutPlan(
@@ -210,7 +212,9 @@ final class HomeViewModel {
     }
     
     @MainActor
-    func loadDashboard() async {
-        // Placeholder ready to swap with GET /dashboard API call later
+    func loadDashboard() {
+        if todaysWorkout == nil {
+            loadSampleDashboardData()
+        }
     }
 }

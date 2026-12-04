@@ -1,218 +1,301 @@
 import SwiftUI
 
-struct WeeklyRingMetric: Identifiable {
-    let id = UUID()
-    let title: String
-    let displayValue: String
-    let currentValue: Double
-    let targetValue: Double
-    let color: Color
+struct HomeView: View {
+    @State private var viewModel = HomeViewModel()
+    var onStartWorkout: () -> Void
     
-    var progress: Double {
-        guard targetValue > 0 else { return 0 }
-        return min(currentValue / targetValue, 1.0)
-    }
-}
-
-struct WorkoutHistorySummary: Identifiable, Hashable {
-    let id: String
-    let planName: String
-    let workoutType: WorkoutTypeTag
-    let completedAt: Date
-    let durationMinutes: Int
-    let totalSets: Int
-}
-
-@Observable
-final class HomeViewModel {
-    var userName: String = ""
-    var userAvatarUrl: String? = nil
-    var scheduledTimeLabel: String = ""
-    var todaysWorkout: WorkoutPlan?
-    var weeklyMetrics: [WeeklyRingMetric] = []
-    var recentHistory: [WorkoutHistorySummary] = []
-    var isLoading: Bool = false
-    
-    init() {
-        loadSampleDashboardData()
-    }
-    
-    var greetingPrefix: String {
-        let hour = Calendar.current.component(.hour, from: Date())
-        switch hour {
-        case 5..<12:  return "Good morning,"
-        case 12..<18: return "Good afternoon,"
-        default:      return "Good evening,"
+    var body: some View {
+        ZStack {
+            Color.appBackground.ignoresSafeArea()
+            
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 22) {
+                    greetingHeader
+                    todaysWorkoutHeroCard
+                    weeklyGoalsSection
+                    exploreSection
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 12)
+                .padding(.bottom, 110)
+            }
+        }
+        .navigationBarHidden(true)
+        .task {
+            await viewModel.loadDashboard()
         }
     }
     
-    var formattedTodayDate: String {
-        Date().formatted(.dateTime.weekday(.wide).day().month(.wide))
-    }
-    
-    func loadSampleDashboardData() {
-        let storedFullName = UserDefaults.standard.string(forKey: "user_full_name") ?? "Maya Rose"
-        userName = storedFullName.components(separatedBy: " ").first ?? storedFullName
-        userAvatarUrl = UserDefaults.standard.string(forKey: "user_avatar_url")
-        scheduledTimeLabel = "TODAY · 5:30 PM"
-        
-        todaysWorkout = WorkoutPlan(
-            id: "plan_1",
-            name: "Glutes & Core",
-            description: "Focused hypertrophy session for glutes, hamstrings and core.",
-            workoutType: .strength,
-            daysPerWeek: 3,
-            estimatedMinutes: 45,
-            focusAreas: ["Glutes", "Legs", "Core"],
-            exercises: [
-                PlannedExercise(
-                    id: "pe_1",
-                    exercise: Exercise(
-                        id: "ex_1",
-                        name: "Barbell Hip Thrust",
-                        muscleGroup: "glutes",
-                        instructions: "1. Rest upper back against bench.\n2. Drive through heels and squeeze glutes at the top.",
-                        mediaUrl: nil,
-                        mediaType: "photo",
-                        isFavorite: true
-                    ),
-                    sets: 4,
-                    reps: "10-12",
-                    restSeconds: 90
-                ),
-                PlannedExercise(
-                    id: "pe_2",
-                    exercise: Exercise(
-                        id: "ex_2",
-                        name: "Goblet Squat",
-                        muscleGroup: "legs",
-                        instructions: "1. Hold dumbbell close to chest.\n2. Lower hips between knees with upright torso.",
-                        mediaUrl: nil,
-                        mediaType: "photo",
-                        isFavorite: false
-                    ),
-                    sets: 3,
-                    reps: "12",
-                    restSeconds: 75
-                ),
-                PlannedExercise(
-                    id: "pe_3",
-                    exercise: Exercise(
-                        id: "ex_3",
-                        name: "Romanian Deadlift",
-                        muscleGroup: "legs",
-                        instructions: "1. Hinge at the hips with soft knees.\n2. Keep bar close to shins.",
-                        mediaUrl: nil,
-                        mediaType: "photo",
-                        isFavorite: true
-                    ),
-                    sets: 3,
-                    reps: "12",
-                    restSeconds: 90
-                ),
-                PlannedExercise(
-                    id: "pe_4",
-                    exercise: Exercise(
-                        id: "ex_4",
-                        name: "Cable Kickbacks",
-                        muscleGroup: "glutes",
-                        instructions: "1. Hinge slightly forward holding rack.\n2. Kick heel back and squeeze glute.",
-                        mediaUrl: nil,
-                        mediaType: "photo",
-                        isFavorite: false
-                    ),
-                    sets: 3,
-                    reps: "15 / leg",
-                    restSeconds: 60
-                ),
-                PlannedExercise(
-                    id: "pe_5",
-                    exercise: Exercise(
-                        id: "ex_5",
-                        name: "Dead Bug",
-                        muscleGroup: "core",
-                        instructions: "1. Press lower back into floor.\n2. Extend opposite arm and leg slowly.",
-                        mediaUrl: nil,
-                        mediaType: "photo",
-                        isFavorite: false
-                    ),
-                    sets: 3,
-                    reps: "10 / side",
-                    restSeconds: 45
-                ),
-                PlannedExercise(
-                    id: "pe_6",
-                    exercise: Exercise(
-                        id: "ex_6",
-                        name: "Plank Hold",
-                        muscleGroup: "core",
-                        instructions: "1. Keep elbows under shoulders and glutes engaged.",
-                        mediaUrl: nil,
-                        mediaType: "photo",
-                        isFavorite: false
-                    ),
-                    sets: 3,
-                    reps: "60 sec",
-                    restSeconds: 45
+    private var greetingHeader: some View {
+        HStack(alignment: .center) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(viewModel.greetingPrefix)
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+                
+                HStack(spacing: 6) {
+                    Text(viewModel.userName)
+                        .font(.title.bold())
+                        .foregroundColor(.primary)
+                    
+                    Image(systemName: "heart")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(.brandPink)
+                }
+            }
+            
+            Spacer()
+            
+            NavigationLink {
+                ProfileView()
+            } label: {
+                Group {
+                    if let urlString = viewModel.userAvatarUrl, let url = URL(string: urlString) {
+                        AsyncImage(url: url) { image in
+                            image
+                                .resizable()
+                                .scaledToFill()
+                        } placeholder: {
+                            avatarFallbackView
+                        }
+                    } else {
+                        avatarFallbackView
+                    }
+                }
+                .frame(width: 46, height: 46)
+                .clipShape(Circle())
+                .overlay(
+                    Circle()
+                        .stroke(Color.white, lineWidth: 2)
                 )
-            ],
-            isActive: true
-        )
-        
-        weeklyMetrics = [
-            WeeklyRingMetric(
-                title: "Workouts",
-                displayValue: "4/5",
-                currentValue: 4,
-                targetValue: 5,
-                color: .brandPink
-            ),
-            WeeklyRingMetric(
-                title: "Minutes",
-                displayValue: "142",
-                currentValue: 142,
-                targetValue: 220,
-                color: .brandPink
-            ),
-            WeeklyRingMetric(
-                title: "Volume",
-                displayValue: "3.8k",
-                currentValue: 3800,
-                targetValue: 5000,
-                color: .brandPink
-            )
-        ]
-        
-        recentHistory = [
-            WorkoutHistorySummary(
-                id: "hist_1",
-                planName: "Glutes & Core",
-                workoutType: .strength,
-                completedAt: Date(),
-                durationMinutes: 45,
-                totalSets: 16
-            ),
-            WorkoutHistorySummary(
-                id: "hist_2",
-                planName: "Full Body Sculpt",
-                workoutType: .hybrid,
-                completedAt: Calendar.current.date(byAdding: .day, value: -1, to: Date()) ?? Date(),
-                durationMinutes: 52,
-                totalSets: 18
-            ),
-            WorkoutHistorySummary(
-                id: "hist_3",
-                planName: "Pilates Reset",
-                workoutType: .mobility,
-                completedAt: Calendar.current.date(byAdding: .day, value: -3, to: Date()) ?? Date(),
-                durationMinutes: 31,
-                totalSets: 18
-            )
-        ]
+                .shadow(color: .black.opacity(0.06), radius: 6, y: 2)
+            }
+            .buttonStyle(.plain)
+        }
     }
     
-    @MainActor
-    func loadDashboard() async {
-        // Placeholder ready to swap with GET /dashboard endpoint (profile info, today's workout, weekly goals)
+    private var avatarFallbackView: some View {
+        ZStack {
+            Circle()
+                .fill(Color.brandPink.opacity(0.14))
+            
+            Text(String(viewModel.userName.prefix(1)))
+                .font(.headline.bold())
+                .foregroundColor(.brandPink)
+        }
+    }
+    
+    private var todaysWorkoutHeroCard: some View {
+        ZStack(alignment: .bottomLeading) {
+            RoundedRectangle(cornerRadius: 26)
+                .fill(
+                    LinearGradient(
+                        colors: [
+                            Color.darkBurgundy,
+                            Color.darkBurgundy.opacity(0.88),
+                            Color.brandPink.opacity(0.45)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+            
+            Circle()
+                .fill(Color.brandPink.opacity(0.16))
+                .frame(width: 190, height: 190)
+                .offset(x: 150, y: -35)
+            
+            VStack(alignment: .leading, spacing: 18) {
+                Text(viewModel.scheduledTimeLabel)
+                    .font(.system(size: 11, weight: .bold))
+                    .tracking(1.0)
+                    .foregroundColor(.white.opacity(0.8))
+                
+                if let workout = viewModel.todaysWorkout {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(workout.name)
+                            .font(.system(size: 28, weight: .bold))
+                            .foregroundColor(.white)
+                        
+                        Text("\(workout.exercises.count) exercises · \(workout.estimatedMinutes) min")
+                            .font(.subheadline)
+                            .foregroundColor(.white.opacity(0.82))
+                    }
+                    
+                    Button(action: onStartWorkout) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "play.fill")
+                                .font(.system(size: 11, weight: .bold))
+                            Text("Start workout")
+                                .font(.subheadline.bold())
+                        }
+                        .foregroundColor(.primary)
+                        .padding(.horizontal, 22)
+                        .padding(.vertical, 13)
+                        .background(Color.white)
+                        .clipShape(Capsule())
+                        .shadow(color: .black.opacity(0.15), radius: 8, y: 3)
+                    }
+                    .padding(.top, 2)
+                } else {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Rest & Recovery")
+                            .font(.system(size: 26, weight: .bold))
+                            .foregroundColor(.white)
+                        
+                        Text("No workout scheduled for today")
+                            .font(.subheadline)
+                            .foregroundColor(.white.opacity(0.8))
+                    }
+                    
+                    Button(action: onStartWorkout) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "play.fill")
+                                .font(.system(size: 11, weight: .bold))
+                            Text("Start workout")
+                                .font(.subheadline.bold())
+                        }
+                        .foregroundColor(.primary)
+                        .padding(.horizontal, 22)
+                        .padding(.vertical, 13)
+                        .background(Color.white)
+                        .clipShape(Capsule())
+                    }
+                }
+            }
+            .padding(24)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 26))
+        .shadow(color: Color.darkBurgundy.opacity(0.24), radius: 14, y: 6)
+    }
+    
+    private var weeklyGoalsSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Weekly goals")
+                        .font(.title3.bold())
+                        .foregroundColor(.primary)
+                    
+                    Text("You're doing great!")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+                
+                Spacer()
+                
+                NavigationLink {
+                    ProgressStatsView()
+                } label: {
+                    Text("Details")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundColor(.brandPink)
+                }
+            }
+            
+            HStack(spacing: 12) {
+                ForEach(viewModel.weeklyMetrics) { metric in
+                    WeeklyGoalRingCard(metric: metric)
+                }
+            }
+        }
+    }
+    
+    private var exploreSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Explore")
+                .font(.title3.bold())
+                .foregroundColor(.primary)
+            
+            HStack(spacing: 14) {
+                NavigationLink {
+                    ExerciseListView(mode: .browsing)
+                } label: {
+                    ExploreTileCard(
+                        title: "Exercise library",
+                        iconName: "dumbbell",
+                        backgroundColor: Color.exploreLilac
+                    )
+                }
+                .buttonStyle(.plain)
+                
+                NavigationLink {
+                    WorkoutHistoryView()
+                } label: {
+                    ExploreTileCard(
+                        title: "Workout history",
+                        iconName: "clock",
+                        backgroundColor: Color.explorePeach
+                    )
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+}
+
+struct WeeklyGoalRingCard: View {
+    let metric: WeeklyRingMetric
+    @State private var animatedProgress: Double = 0
+    
+    var body: some View {
+        VStack(spacing: 12) {
+            ZStack {
+                Circle()
+                    .stroke(metric.color.opacity(0.14), lineWidth: 7)
+                
+                Circle()
+                    .trim(from: 0, to: animatedProgress)
+                    .stroke(
+                        metric.color,
+                        style: StrokeStyle(lineWidth: 7, lineCap: .round)
+                    )
+                    .rotationEffect(.degrees(-90))
+                
+                Text(metric.displayValue)
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundColor(.primary)
+            }
+            .frame(width: 68, height: 68)
+            
+            Text(metric.title)
+                .font(.caption.weight(.medium))
+                .foregroundColor(.secondary)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 18)
+        .padding(.horizontal, 8)
+        .background(Color.white)
+        .clipShape(RoundedRectangle(cornerRadius: 20))
+        .shadow(color: .black.opacity(0.03), radius: 8, y: 3)
+        .onAppear {
+            withAnimation(.easeOut(duration: 0.75)) {
+                animatedProgress = metric.progress
+            }
+        }
+    }
+}
+
+struct ExploreTileCard: View {
+    let title: String
+    let iconName: String
+    let backgroundColor: Color
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 26) {
+            Image(systemName: iconName)
+                .font(.system(size: 18, weight: .medium))
+                .foregroundColor(.primary)
+            
+            Text(title)
+                .font(.subheadline.bold())
+                .foregroundColor(.primary)
+                .lineLimit(1)
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(backgroundColor)
+        .clipShape(RoundedRectangle(cornerRadius: 22))
     }
 }
