@@ -9,42 +9,29 @@ struct WorkoutHistoryView: View {
         ZStack {
             Color.appBackground.ignoresSafeArea()
             
-            VStack(spacing: 14) {
+            VStack(spacing: 16) {
                 headerView
-                summaryMetricsCard
-                typeFilterPills
                 
-                if viewModel.filteredEntries.isEmpty {
+                if viewModel.entries.isEmpty {
                     emptyStateView
                 } else {
                     ScrollView(showsIndicators: false) {
-                        LazyVStack(alignment: .leading, spacing: 20) {
-                            ForEach(viewModel.groupedByMonth) { section in
-                                VStack(alignment: .leading, spacing: 12) {
-                                    Text(section.title.uppercased())
-                                        .font(.caption.bold())
-                                        .tracking(0.8)
-                                        .foregroundColor(.secondary)
-                                        .padding(.leading, 4)
-                                    
-                                    VStack(spacing: 0) {
-                                        ForEach(Array(section.entries.enumerated()), id: \.element.id) { index, entry in
-                                            TimelineWorkoutRow(
-                                                entry: entry,
-                                                isFirst: index == 0,
-                                                isLast: index == section.entries.count - 1
-                                            )
-                                            .onTapGesture {
-                                                selectedEntry = entry
-                                            }
-                                        }
-                                    }
+                        LazyVStack(alignment: .leading, spacing: 0) {
+                            ForEach(Array(viewModel.entries.enumerated()), id: \.element.id) { index, entry in
+                                TimelineWorkoutRow(
+                                    entry: entry,
+                                    isFirst: index == 0,
+                                    isLast: index == viewModel.entries.count - 1
+                                )
+                                .contentShape(Rectangle())
+                                .onTapGesture {
+                                    selectedEntry = entry
                                 }
                             }
                         }
                         .padding(.horizontal, 20)
-                        .padding(.top, 4)
-                        .padding(.bottom, 40)
+                        .padding(.top, 8)
+                        .padding(.bottom, 110)
                     }
                 }
             }
@@ -53,9 +40,10 @@ struct WorkoutHistoryView: View {
         .navigationDestination(item: $selectedEntry) { entry in
             WorkoutHistoryDetailView(entry: entry)
         }
+        .task {
+            await viewModel.loadHistory()
+        }
     }
-    
-    // Subviews
     
     private var headerView: some View {
         HStack {
@@ -63,7 +51,7 @@ struct WorkoutHistoryView: View {
                 dismiss()
             } label: {
                 Image(systemName: "chevron.left")
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundColor(.primary)
                     .frame(width: 40, height: 40)
                     .background(Color.white)
@@ -71,100 +59,23 @@ struct WorkoutHistoryView: View {
                     .shadow(color: .black.opacity(0.04), radius: 4, y: 2)
             }
             
-            Text("Workout History")
+            Text("Workout history")
                 .font(.title2.bold())
                 .foregroundColor(.primary)
                 .padding(.leading, 8)
             
             Spacer()
+            
+            NavigationLink {
+                ProgressStatsView()
+            } label: {
+                Text("Stats")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundColor(.brandPink)
+            }
         }
         .padding(.horizontal, 20)
         .padding(.top, 8)
-    }
-    
-    private var summaryMetricsCard: some View {
-        HStack(spacing: 0) {
-            VStack(spacing: 4) {
-                Text("\(viewModel.totalWorkoutsCount)")
-                    .font(.title3.bold())
-                    .foregroundColor(.primary)
-                Text("Workouts")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            }
-            .frame(maxWidth: .infinity)
-            
-            Divider()
-                .frame(height: 32)
-            
-            VStack(spacing: 4) {
-                Text(viewModel.formattedTotalVolume)
-                    .font(.title3.bold())
-                    .foregroundColor(.brandPink)
-                Text("Total Volume")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            }
-            .frame(maxWidth: .infinity)
-        }
-        .padding(.vertical, 14)
-        .background(Color.white)
-        .clipShape(RoundedRectangle(cornerRadius: 18))
-        .shadow(color: .black.opacity(0.04), radius: 8, y: 3)
-        .padding(.horizontal, 20)
-    }
-    
-    private var typeFilterPills: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                // "All" pill
-                Button {
-                    withAnimation(.easeInOut(duration: 0.15)) {
-                        viewModel.selectedTypeFilter = nil
-                    }
-                } label: {
-                    let isSelected = viewModel.selectedTypeFilter == nil
-                    Text("All")
-                        .font(.caption.weight(isSelected ? .bold : .medium))
-                        .foregroundColor(isSelected ? .white : .primary.opacity(0.75))
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
-                        .background(isSelected ? Color.brandPink : Color.white)
-                        .clipShape(Capsule())
-                        .overlay(
-                            Capsule()
-                                .stroke(isSelected ? Color.clear : Color.gray.opacity(0.15), lineWidth: 1)
-                        )
-                }
-                
-                ForEach(WorkoutTypeTag.allCases) { type in
-                    let isSelected = viewModel.selectedTypeFilter == type
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.15)) {
-                            viewModel.selectedTypeFilter = type
-                        }
-                    } label: {
-                        HStack(spacing: 5) {
-                            Circle()
-                                .fill(isSelected ? Color.white : type.color)
-                                .frame(width: 6, height: 6)
-                            Text(type.rawValue)
-                        }
-                        .font(.caption.weight(isSelected ? .bold : .medium))
-                        .foregroundColor(isSelected ? .white : .primary.opacity(0.75))
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .background(isSelected ? type.color : Color.white)
-                        .clipShape(Capsule())
-                        .overlay(
-                            Capsule()
-                                .stroke(isSelected ? Color.clear : Color.gray.opacity(0.15), lineWidth: 1)
-                        )
-                    }
-                }
-            }
-            .padding(.horizontal, 20)
-        }
     }
     
     private var emptyStateView: some View {
@@ -185,94 +96,76 @@ struct WorkoutHistoryView: View {
     }
 }
 
-// MARK: - Single Chronological Timeline Row
-
 struct TimelineWorkoutRow: View {
     let entry: WorkoutHistoryEntry
     let isFirst: Bool
     let isLast: Bool
     
+    private var relativeDateLabel: String {
+        let calendar = Calendar.current
+        if calendar.isDateInToday(entry.completedAt) {
+            return "Today"
+        } else if calendar.isDateInYesterday(entry.completedAt) {
+            return "Yesterday"
+        } else {
+            return entry.completedAt.formatted(.dateTime.month(.abbreviated).day())
+        }
+    }
+    
+    private var subtitleMetricsText: String {
+        if entry.totalVolumeKg > 0 {
+            let formatter = NumberFormatter()
+            formatter.numberStyle = .decimal
+            formatter.maximumFractionDigits = 0
+            let formattedKg = formatter.string(from: NSNumber(value: entry.totalVolumeKg)) ?? "\(Int(entry.totalVolumeKg))"
+            return "\(entry.durationMinutes) min · \(formattedKg) kg"
+        } else {
+            return "\(entry.durationMinutes) min · \(entry.totalSets) sets"
+        }
+    }
+    
     var body: some View {
-        HStack(alignment: .top, spacing: 14) {
-            // Left vertical timeline rail + colored node
+        HStack(alignment: .top, spacing: 16) {
             VStack(spacing: 0) {
-                Rectangle()
-                    .fill(isFirst ? Color.clear : Color.gray.opacity(0.22))
-                    .frame(width: 2, height: 18)
-                
                 ZStack {
-                    Circle()
-                        .fill(entry.workoutType.color.opacity(0.2))
-                        .frame(width: 22, height: 22)
+                    RoundedRectangle(cornerRadius: 13)
+                        .fill(isFirst ? Color.brandPink : Color.brandPink.opacity(0.14))
+                        .frame(width: 44, height: isLast ? 36 : 26)
                     
-                    Circle()
-                        .fill(entry.workoutType.color)
-                        .frame(width: 10, height: 10)
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(isFirst ? .white : .brandPink)
                 }
                 
-                Rectangle()
-                    .fill(isLast ? Color.clear : Color.gray.opacity(0.22))
-                    .frame(width: 2)
-                    .frame(maxHeight: .infinity)
+                if !isLast {
+                    Rectangle()
+                        .fill(Color.brandPink.opacity(0.14))
+                        .frame(width: 1.5, height: 52)
+                        .padding(.vertical, 6)
+                }
             }
-            .frame(width: 22)
+            .frame(width: 44)
             
-            // Right workout card
-            VStack(alignment: .leading, spacing: 12) {
-                // Top row: Date + Workout type badge
-                HStack {
-                    Text(entry.completedAt.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
-                        .font(.caption.weight(.semibold))
-                        .foregroundColor(.secondary)
-                    
-                    Spacer()
-                    
-                    Text(entry.workoutType.rawValue.uppercased())
-                        .font(.system(size: 9, weight: .bold))
-                        .tracking(0.5)
-                        .foregroundColor(entry.workoutType.color)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 3)
-                        .background(entry.workoutType.color.opacity(0.14))
-                        .clipShape(Capsule())
-                }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(relativeDateLabel)
+                    .font(.caption.weight(.medium))
+                    .foregroundColor(.secondary)
                 
-                // Workout title
                 Text(entry.planName)
                     .font(.headline.bold())
                     .foregroundColor(.primary)
-                    .lineLimit(1)
                 
-                Divider()
-                    .overlay(Color.gray.opacity(0.1))
-                
-                // Bottom metrics: Duration and Total Weight Volume
-                HStack(spacing: 16) {
-                    Label("\(entry.durationMinutes) min", systemImage: "clock.fill")
-                        .font(.caption.weight(.medium))
-                        .foregroundColor(.secondary)
-                    
-                    Label(entry.formattedVolume, systemImage: "scalemass.fill")
-                        .font(.caption.bold())
-                        .foregroundColor(.primary.opacity(0.85))
-                    
-                    Spacer()
-                    
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(.gray.opacity(0.5))
-                }
+                Text(subtitleMetricsText)
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
             }
-            .padding(16)
-            .background(Color.white)
-            .clipShape(RoundedRectangle(cornerRadius: 18))
-            .shadow(color: .black.opacity(0.04), radius: 8, y: 3)
-            .padding(.bottom, isLast ? 0 : 14)
+            .padding(.top, 2)
+            
+            Spacer()
         }
+        .padding(.bottom, isLast ? 0 : 8)
     }
 }
-
-// MARK: - Completed Workout Detail View
 
 struct WorkoutHistoryDetailView: View {
     let entry: WorkoutHistoryEntry
@@ -314,7 +207,6 @@ struct WorkoutHistoryDetailView: View {
                 
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 16) {
-                        // Summary card
                         HStack(spacing: 0) {
                             statColumn(value: "\(entry.durationMinutes)m", label: "Duration")
                             Divider().frame(height: 30)
