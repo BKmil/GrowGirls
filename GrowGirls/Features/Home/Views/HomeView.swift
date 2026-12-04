@@ -11,194 +11,221 @@ struct HomeView: View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 22) {
                     greetingHeader
-                    todaysWorkoutCard
-                    weeklyTargetsSection
-                    quickLinksSection
+                    todaysWorkoutHeroCard
+                    weeklyGoalsSection
+                    exploreSection
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 12)
-                .padding(.bottom, 110) // Space for CustomTabBar
+                .padding(.bottom, 110)
             }
         }
         .navigationBarHidden(true)
+        .task {
+            await viewModel.loadDashboard()
+        }
     }
-    
-    // Subviews
     
     private var greetingHeader: some View {
         HStack(alignment: .center) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(viewModel.formattedTodayDate.uppercased())
-                    .font(.caption2.bold())
-                    .tracking(0.8)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(viewModel.greetingPrefix)
+                    .font(.subheadline)
                     .foregroundColor(.secondary)
                 
-                Text("\(viewModel.greetingTitle), \(viewModel.userName) ✨")
-                    .font(.title2.bold())
-                    .foregroundColor(.primary)
+                HStack(spacing: 6) {
+                    Text(viewModel.userName)
+                        .font(.title.bold())
+                        .foregroundColor(.primary)
+                    
+                    Image(systemName: "heart")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(.brandPink)
+                }
             }
             
             Spacer()
             
-            ZStack {
-                Circle()
-                    .fill(Color.brandPink.opacity(0.15))
-                    .frame(width: 44, height: 44)
-                
-                Text(String(viewModel.userName.prefix(1)))
-                    .font(.headline.bold())
-                    .foregroundColor(.brandPink)
+            NavigationLink {
+                ProfileView()
+            } label: {
+                Group {
+                    if let urlString = viewModel.userAvatarUrl, let url = URL(string: urlString) {
+                        AsyncImage(url: url) { image in
+                            image
+                                .resizable()
+                                .scaledToFill()
+                        } placeholder: {
+                            avatarFallbackView
+                        }
+                    } else {
+                        avatarFallbackView
+                    }
+                }
+                .frame(width: 46, height: 46)
+                .clipShape(Circle())
+                .overlay(
+                    Circle()
+                        .stroke(Color.white, lineWidth: 2)
+                )
+                .shadow(color: .black.opacity(0.06), radius: 6, y: 2)
             }
+            .buttonStyle(.plain)
         }
     }
     
-    private var todaysWorkoutCard: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Text("TODAY'S WORKOUT")
+    private var avatarFallbackView: some View {
+        ZStack {
+            Circle()
+                .fill(Color.brandPink.opacity(0.14))
+            
+            Text(String(viewModel.userName.prefix(1)))
+                .font(.headline.bold())
+                .foregroundColor(.brandPink)
+        }
+    }
+    
+    private var todaysWorkoutHeroCard: some View {
+        ZStack(alignment: .bottomLeading) {
+            RoundedRectangle(cornerRadius: 26)
+                .fill(
+                    LinearGradient(
+                        colors: [
+                            Color.darkBurgundy,
+                            Color.darkBurgundy.opacity(0.88),
+                            Color.brandPink.opacity(0.45)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+            
+            Circle()
+                .fill(Color.brandPink.opacity(0.16))
+                .frame(width: 190, height: 190)
+                .offset(x: 150, y: -35)
+            
+            VStack(alignment: .leading, spacing: 18) {
+                Text(viewModel.scheduledTimeLabel)
                     .font(.system(size: 11, weight: .bold))
-                    .tracking(0.8)
-                    .foregroundColor(.brandPink)
-                
-                Spacer()
+                    .tracking(1.0)
+                    .foregroundColor(.white.opacity(0.8))
                 
                 if let workout = viewModel.todaysWorkout {
-                    Text(workout.workoutType.rawValue.uppercased())
-                        .font(.system(size: 10, weight: .bold))
-                        .tracking(0.5)
-                        .foregroundColor(workout.workoutType.color)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(workout.workoutType.color.opacity(0.14))
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(workout.name)
+                            .font(.system(size: 28, weight: .bold))
+                            .foregroundColor(.white)
+                        
+                        Text("\(workout.exercises.count) exercises · \(workout.estimatedMinutes) min")
+                            .font(.subheadline)
+                            .foregroundColor(.white.opacity(0.82))
+                    }
+                    
+                    Button(action: onStartWorkout) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "play.fill")
+                                .font(.system(size: 11, weight: .bold))
+                            Text("Start workout")
+                                .font(.subheadline.bold())
+                        }
+                        .foregroundColor(.primary)
+                        .padding(.horizontal, 22)
+                        .padding(.vertical, 13)
+                        .background(Color.white)
                         .clipShape(Capsule())
+                        .shadow(color: .black.opacity(0.15), radius: 8, y: 3)
+                    }
+                    .padding(.top, 2)
+                } else {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Rest & Recovery")
+                            .font(.system(size: 26, weight: .bold))
+                            .foregroundColor(.white)
+                        
+                        Text("No workout scheduled for today")
+                            .font(.subheadline)
+                            .foregroundColor(.white.opacity(0.8))
+                    }
+                    
+                    Button(action: onStartWorkout) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "play.fill")
+                                .font(.system(size: 11, weight: .bold))
+                            Text("Start workout")
+                                .font(.subheadline.bold())
+                        }
+                        .foregroundColor(.primary)
+                        .padding(.horizontal, 22)
+                        .padding(.vertical, 13)
+                        .background(Color.white)
+                        .clipShape(Capsule())
+                    }
                 }
             }
-            
-            if let workout = viewModel.todaysWorkout {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(workout.name)
+            .padding(24)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 26))
+        .shadow(color: Color.darkBurgundy.opacity(0.24), radius: 14, y: 6)
+    }
+    
+    private var weeklyGoalsSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Weekly goals")
                         .font(.title3.bold())
                         .foregroundColor(.primary)
                     
-                    HStack(spacing: 14) {
-                        Label(workout.exerciseCountText, systemImage: "dumbbell.fill")
-                        Label("~\(workout.estimatedMinutes) min", systemImage: "clock.fill")
-                        Label("\(workout.exercises.reduce(0) { $0 + $1.sets }) sets", systemImage: "repeat")
-                    }
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                }
-                
-                // Focus area pills
-                if !workout.focusAreas.isEmpty {
-                    HStack(spacing: 8) {
-                        ForEach(workout.focusAreas, id: \.self) { area in
-                            Text(area)
-                                .font(.caption2.weight(.semibold))
-                                .foregroundColor(.primary.opacity(0.75))
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 5)
-                                .background(Color.appBackground)
-                                .clipShape(Capsule())
-                        }
-                    }
-                }
-                
-                Button(action: onStartWorkout) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "play.fill")
-                            .font(.system(size: 13))
-                        Text("Start Workout")
-                            .font(.subheadline.bold())
-                    }
-                    .foregroundColor(.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14)
-                    .background(Color.brandPink)
-                    .clipShape(Capsule())
-                    .shadow(color: Color.brandPink.opacity(0.3), radius: 8, y: 4)
-                }
-                .padding(.top, 2)
-            } else {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Rest & Recovery Day")
-                        .font(.headline.bold())
-                        .foregroundColor(.primary)
-                    
-                    Text("No routine scheduled for today. Enjoy your recovery or start a quick freestyle session.")
+                    Text("You're doing great!")
                         .font(.caption)
                         .foregroundColor(.secondary)
-                    
-                    Button(action: onStartWorkout) {
-                        Text("Start Quick Session")
-                            .font(.subheadline.bold())
-                            .foregroundColor(.brandPink)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 12)
-                            .background(Color.brandPink.opacity(0.12))
-                            .clipShape(Capsule())
-                    }
-                    .padding(.top, 4)
                 }
-            }
-        }
-        .padding(20)
-        .background(Color.white)
-        .clipShape(RoundedRectangle(cornerRadius: 22))
-        .shadow(color: .black.opacity(0.05), radius: 10, y: 4)
-    }
-    
-    private var weeklyTargetsSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Weekly Targets")
-                    .font(.headline.bold())
-                    .foregroundColor(.primary)
                 
                 Spacer()
                 
-                Text("This week")
-                    .font(.caption.weight(.medium))
-                    .foregroundColor(.secondary)
+                NavigationLink {
+                    ProgressStatsView()
+                } label: {
+                    Text("Details")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundColor(.brandPink)
+                }
             }
             
             HStack(spacing: 12) {
                 ForEach(viewModel.weeklyMetrics) { metric in
-                    CircularProgressRingCard(metric: metric)
+                    WeeklyGoalRingCard(metric: metric)
                 }
             }
         }
     }
     
-    private var quickLinksSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Quick Access")
-                .font(.headline.bold())
+    private var exploreSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Explore")
+                .font(.title3.bold())
                 .foregroundColor(.primary)
             
             HStack(spacing: 14) {
-                // Quick link to Exercise Library
                 NavigationLink {
                     ExerciseListView(mode: .browsing)
                 } label: {
-                    QuickLinkCard(
-                        title: "Exercise Library",
-                        subtitle: "Browse & filter moves",
-                        iconName: "dumbbell.fill",
-                        accentColor: .brandPink
+                    ExploreTileCard(
+                        title: "Exercise library",
+                        iconName: "dumbbell",
+                        backgroundColor: Color.exploreLilac
                     )
                 }
                 .buttonStyle(.plain)
                 
-                // Quick link to Workout History
                 NavigationLink {
-                    WorkoutHistoryView(history: viewModel.recentHistory)
+                    WorkoutHistoryView()
                 } label: {
-                    QuickLinkCard(
-                        title: "Workout History",
-                        subtitle: "View timeline & volume",
-                        iconName: "clock.arrow.circlepath",
-                        accentColor: Color(red: 0.55, green: 0.42, blue: 0.92)
+                    ExploreTileCard(
+                        title: "Workout history",
+                        iconName: "clock",
+                        backgroundColor: Color.explorePeach
                     )
                 }
                 .buttonStyle(.plain)
@@ -207,186 +234,68 @@ struct HomeView: View {
     }
 }
 
-// Circular Progress Ring Card
-
-struct CircularProgressRingCard: View {
+struct WeeklyGoalRingCard: View {
     let metric: WeeklyRingMetric
     @State private var animatedProgress: Double = 0
     
     var body: some View {
         VStack(spacing: 12) {
             ZStack {
-                // Background track
                 Circle()
-                    .stroke(metric.color.opacity(0.15), lineWidth: 8)
+                    .stroke(metric.color.opacity(0.14), lineWidth: 7)
                 
-                // Progress arc
                 Circle()
                     .trim(from: 0, to: animatedProgress)
                     .stroke(
                         metric.color,
-                        style: StrokeStyle(lineWidth: 8, lineCap: .round)
+                        style: StrokeStyle(lineWidth: 7, lineCap: .round)
                     )
                     .rotationEffect(.degrees(-90))
                 
-                VStack(spacing: 1) {
-                    Text("\(metric.currentValue)")
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundColor(.primary)
-                    
-                    Text("/\(metric.targetValue)")
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundColor(.secondary)
-                }
+                Text(metric.displayValue)
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundColor(.primary)
             }
             .frame(width: 68, height: 68)
             
-            VStack(spacing: 2) {
-                Text(metric.title)
-                    .font(.caption.bold())
-                    .foregroundColor(.primary)
-                    .lineLimit(1)
-                
-                Text(metric.unit)
-                    .font(.caption2)
-                    .foregroundColor(.secondary)
-            }
+            Text(metric.title)
+                .font(.caption.weight(.medium))
+                .foregroundColor(.secondary)
+                .lineLimit(1)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 16)
+        .padding(.vertical, 18)
         .padding(.horizontal, 8)
         .background(Color.white)
         .clipShape(RoundedRectangle(cornerRadius: 20))
-        .shadow(color: .black.opacity(0.04), radius: 8, y: 3)
+        .shadow(color: .black.opacity(0.03), radius: 8, y: 3)
         .onAppear {
-            withAnimation(.easeOut(duration: 0.8)) {
+            withAnimation(.easeOut(duration: 0.75)) {
                 animatedProgress = metric.progress
             }
         }
     }
 }
 
-// Quick Link Card
-
-struct QuickLinkCard: View {
+struct ExploreTileCard: View {
     let title: String
-    let subtitle: String
     let iconName: String
-    let accentColor: Color
+    let backgroundColor: Color
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                ZStack {
-                    Circle()
-                        .fill(accentColor.opacity(0.14))
-                        .frame(width: 42, height: 42)
-                    
-                    Image(systemName: iconName)
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundColor(accentColor)
-                }
-                
-                Spacer()
-                
-                Image(systemName: "arrow.up.right")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundColor(.gray.opacity(0.5))
-            }
+        VStack(alignment: .leading, spacing: 26) {
+            Image(systemName: iconName)
+                .font(.system(size: 18, weight: .medium))
+                .foregroundColor(.primary)
             
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title)
-                    .font(.subheadline.bold())
-                    .foregroundColor(.primary)
-                    .lineLimit(1)
-                
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .lineLimit(1)
-            }
+            Text(title)
+                .font(.subheadline.bold())
+                .foregroundColor(.primary)
+                .lineLimit(1)
         }
-        .padding(16)
+        .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.white)
-        .clipShape(RoundedRectangle(cornerRadius: 20))
-        .shadow(color: .black.opacity(0.04), radius: 8, y: 3)
-    }
-}
-
-// MARK: - Workout History Destination View
-
-struct WorkoutHistoryView: View {
-    let history: [WorkoutHistorySummary]
-    @Environment(\.dismiss) private var dismiss
-    
-    var body: some View {
-        ZStack {
-            Color.appBackground.ignoresSafeArea()
-            
-            VStack(spacing: 16) {
-                HStack {
-                    Button {
-                        dismiss()
-                    } label: {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundColor(.primary)
-                            .frame(width: 40, height: 40)
-                            .background(Color.white)
-                            .clipShape(Circle())
-                            .shadow(color: .black.opacity(0.04), radius: 4, y: 2)
-                    }
-                    
-                    Text("Workout History")
-                        .font(.title2.bold())
-                        .padding(.leading, 8)
-                    
-                    Spacer()
-                }
-                .padding(.horizontal, 20)
-                .padding(.top, 8)
-                
-                ScrollView(showsIndicators: false) {
-                    VStack(spacing: 12) {
-                        ForEach(history) { item in
-                            HStack(spacing: 14) {
-                                ZStack {
-                                    RoundedRectangle(cornerRadius: 14)
-                                        .fill(item.workoutType.color.opacity(0.14))
-                                        .frame(width: 48, height: 48)
-                                    
-                                    Image(systemName: item.workoutType.iconName)
-                                        .font(.system(size: 18, weight: .semibold))
-                                        .foregroundColor(item.workoutType.color)
-                                }
-                                
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(item.planName)
-                                        .font(.subheadline.bold())
-                                        .foregroundColor(.primary)
-                                    
-                                    Text("\(item.completedAt.formatted(.dateTime.day().month(.abbreviated).year())) • \(item.durationMinutes) min • \(item.totalSets) sets")
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
-                                }
-                                
-                                Spacer()
-                                
-                                Image(systemName: "checkmark.circle.fill")
-                                    .foregroundColor(.brandPink)
-                            }
-                            .padding(14)
-                            .background(Color.white)
-                            .clipShape(RoundedRectangle(cornerRadius: 18))
-                            .shadow(color: .black.opacity(0.03), radius: 6, y: 2)
-                        }
-                    }
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 32)
-                }
-            }
-        }
-        .navigationBarHidden(true)
+        .background(backgroundColor)
+        .clipShape(RoundedRectangle(cornerRadius: 22))
     }
 }
