@@ -294,3 +294,56 @@ Authorization: Bearer {{token}}
 ### Unknown session id (expect 404)
 GET {{host}}/workouts/doesnotexist
 Authorization: Bearer {{token}}
+
+
+
+### Detail (now includes personalBest and prHistory)
+GET {{host}}/exercises/{{exerciseId}}
+Authorization: Bearer {{token}}
+
+
+
+### Mark a period day (expect 204)
+POST {{host}}/calendar/period
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "date": "2026-12-08" }
+
+### Schedule a workout for today (expect 201)
+# @name scheduled
+POST {{host}}/calendar/schedule
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "date": "2026-12-08",
+  "planId": "{{templateId}}",
+  "timeLabel": "5:30 PM"
+}
+
+###
+@scheduleId = {{scheduled.response.body.id}}
+
+### Fetch calendar for December 2026 (expect 200)
+GET {{host}}/calendar?month=2026-12
+Authorization: Bearer {{token}}
+
+### Mark scheduled workout completed (expect 200)
+PATCH {{host}}/calendar/schedule/{{scheduleId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "isCompleted": true }
+
+### Remove period day (expect 204)
+DELETE {{host}}/calendar/period/2026-12-08
+Authorization: Bearer {{token}}
+
+### Remove scheduled workout (expect 204)
+DELETE {{host}}/calendar/schedule/{{scheduleId}}
+Authorization: Bearer {{token}}
+
+### Dashboard overview (expect 200)
+GET {{host}}/dashboard
+Authorization: Bearer {{token}}

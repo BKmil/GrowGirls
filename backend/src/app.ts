@@ -11,6 +11,8 @@ import { profileRoutes } from "./routes/profile";
 import { exerciseRoutes } from "./routes/exercises";
 import { planRoutes } from "./routes/plans";
 import { workoutRoutes } from "./routes/workouts";
+import { calendarRoutes } from "./routes/calendar";
+import { dashboardRoutes } from "./routes/dashboard";
 
 export const UPLOADS_DIR = path.resolve(__dirname, "..", "uploads");
 
@@ -69,6 +71,8 @@ export function buildApp() {
   app.register(exerciseRoutes, { prefix: "/exercises" });
   app.register(planRoutes, { prefix: "/plans" });
   app.register(workoutRoutes, { prefix: "/workouts" });
+  app.register(calendarRoutes, { prefix: "/calendar" });
+  app.register(dashboardRoutes, { prefix: "/dashboard" });
 
   return app;
 }

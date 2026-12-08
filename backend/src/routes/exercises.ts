@@ -209,8 +209,49 @@ export async function exerciseRoutes(app: FastifyInstance) {
     });
     if (!exercise) return reply.code(404).send({ error: "Exercise not found" });
 
-    // prHistory will be filled once workout logging (#21) exists
-    return { ...toDto(exercise), prHistory: [] };
+    const setLogs = await prisma.workoutSetLog.findMany({
+      where: {
+        exerciseId: id,
+        session: { userId },
+      },
+      orderBy: [
+        { session: { completedAt: "asc" } },
+        { setNumber: "asc" },
+      ],
+      select: {
+        weightKg: true,
+        reps: true,
+        session: { select: { completedAt: true } },
+      },
+    });
+
+    const prHistory: { weightKg: number; reps: number; achievedAt: string }[] = [];
+    let bestWeight = -1;
+    let bestReps = -1;
+
+    for (const log of setLogs) {
+      const isNewPr =
+        log.weightKg > bestWeight ||
+        (log.weightKg === bestWeight && log.reps > bestReps);
+
+      if (isNewPr) {
+        bestWeight = log.weightKg;
+        bestReps = log.reps;
+        prHistory.push({
+          weightKg: log.weightKg,
+          reps: log.reps,
+          achievedAt: log.session.completedAt.toISOString(),
+        });
+      }
+    }
+
+    const personalBest = prHistory.length > 0 ? prHistory[prHistory.length - 1] : null;
+
+    return {
+      ...toDto(exercise),
+      personalBest,
+      prHistory: prHistory.reverse(), // newest PR first
+    };
   });
 
   app.put("/:id/favorite", async (req, reply) => {
