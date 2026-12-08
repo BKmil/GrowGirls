@@ -8,19 +8,20 @@ datasource db {
 }
 
 model User {
-  id            String         @id @default(cuid())
-  email         String         @unique
+  id            String           @id @default(cuid())
+  email         String           @unique
   passwordHash  String
   name          String?
   heightCm      Float?
   weightKg      Float?
   birthDate     DateTime?
-  tokenVersion  Int            @default(0)
-  createdAt     DateTime       @default(now())
+  tokenVersion  Int              @default(0)
+  createdAt     DateTime         @default(now())
   favorites     Favorite[]
   exercises     Exercise[]
   plans         WorkoutPlan[]
   favoritePlans FavoritePlan[]
+  sessions      WorkoutSession[]
 }
 
 model Exercise {
@@ -34,6 +35,7 @@ model Exercise {
   createdBy    User?                 @relation(fields: [createdById], references: [id], onDelete: Cascade)
   favorites    Favorite[]
   planItems    WorkoutPlanExercise[]
+  setLogs      WorkoutSetLog[]
   createdAt    DateTime              @default(now())
 
   @@index([muscleGroup])
@@ -61,6 +63,7 @@ model WorkoutPlan {
   isActive         Boolean               @default(false)
   exercises        WorkoutPlanExercise[]
   favoritedBy      FavoritePlan[]
+  sessions         WorkoutSession[]
   createdAt        DateTime              @default(now())
   updatedAt        DateTime              @updatedAt
 
@@ -89,4 +92,35 @@ model FavoritePlan {
   createdAt DateTime    @default(now())
 
   @@id([userId, planId])
+}
+
+model WorkoutSession {
+  id              String          @id @default(cuid())
+  userId          String
+  user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  planId          String?
+  plan            WorkoutPlan?    @relation(fields: [planId], references: [id], onDelete: SetNull)
+  planName        String
+  workoutType     String          @default("strength")
+  durationMinutes Int
+  totalVolumeKg   Float           @default(0)
+  totalSets       Int             @default(0)
+  completedAt     DateTime        @default(now())
+  sets            WorkoutSetLog[]
+
+  @@index([userId, completedAt])
+}
+
+model WorkoutSetLog {
+  id         String         @id @default(cuid())
+  sessionId  String
+  session    WorkoutSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  exerciseId String
+  exercise   Exercise       @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+  setNumber  Int
+  weightKg   Float          @default(0)
+  reps       Int
+
+  @@index([sessionId])
+  @@index([exerciseId])
 }

@@ -250,3 +250,26 @@ Authorization: Bearer {{token}}
 ### Unfavorite template (expect 204)
 DELETE {{host}}/plans/{{templateId}}/favorite
 Authorization: Bearer {{token}}
+
+
+
+### Log a completed workout session (expect 201)
+POST {{host}}/workouts
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "planName": "Glutes & Core",
+  "workoutType": "strength",
+  "durationMinutes": 45,
+  "exercises": [
+    {
+      "exerciseId": "{{exerciseId}}",
+      "sets": [
+        { "weightKg": 60, "reps": 12 },
+        { "weightKg": 65, "reps": 10 },
+        { "weightKg": 70, "reps": 8 }
+      ]
+    }
+  ]
+}
