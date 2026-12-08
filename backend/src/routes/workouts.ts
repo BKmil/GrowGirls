@@ -1,7 +1,25 @@
 import { FastifyInstance } from "fastify";
+import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../db";
 import { WORKOUT_TYPES } from "./plans";
+
+const listHistoryQuery = z.object({
+  workoutType: z.enum(WORKOUT_TYPES).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+const sessionInclude = {
+  sets: {
+    orderBy: { setNumber: "asc" as const },
+    include: {
+      exercise: {
+        select: { id: true, name: true, muscleGroup: true },
+      },
+    },
+  },
+};
 
 const setInputSchema = z.object({
   weightKg: z.number().min(0).max(1000).default(0),
@@ -107,6 +125,52 @@ export function toSessionDto(session: SessionWithSets) {
 
 export async function workoutRoutes(app: FastifyInstance) {
   app.addHook("onRequest", app.authenticate);
+  
+  app.get("/", async (req, reply) => {
+    const parsed = listHistoryQuery.safeParse(req.query);
+    if (!parsed.success) {
+      return reply.code(400).send({
+        error: "Validation failed",
+        details: parsed.error.flatten().fieldErrors,
+      });
+    }
+
+    const { workoutType, page, limit } = parsed.data;
+    const userId = req.user.sub;
+
+    const where: Prisma.WorkoutSessionWhereInput = {
+      userId,
+      ...(workoutType ? { workoutType } : {}),
+    };
+
+    const [total, rows] = await prisma.$transaction([
+      prisma.workoutSession.count({ where }),
+      prisma.workoutSession.findMany({
+        where,
+        orderBy: { completedAt: "desc" },
+        skip: (page - 1) * limit,
+        take: limit,
+        include: sessionInclude,
+      }),
+    ]);
+
+    return { items: rows.map(toSessionDto), page, limit, total };
+  });
+
+  app.get("/:id", async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const userId = req.user.sub;
+
+    const session = await prisma.workoutSession.findFirst({
+      where: { id, userId },
+      include: sessionInclude,
+    });
+    if (!session) {
+      return reply.code(404).send({ error: "Workout session not found" });
+    }
+
+    return toSessionDto(session);
+  });
 
   app.post("/", async (req, reply) => {
     const parsed = createWorkoutSchema.safeParse(req.body);

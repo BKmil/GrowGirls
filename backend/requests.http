@@ -273,3 +273,24 @@ Content-Type: application/json
     }
   ]
 }
+
+
+### Get workout history (first page, expect 200)
+# @name history
+GET {{host}}/workouts?page=1&limit=10
+Authorization: Bearer {{token}}
+
+###
+@sessionId = {{history.response.body.items[0].id}}
+
+### Filter workout history by type (expect 200)
+GET {{host}}/workouts?workoutType=strength
+Authorization: Bearer {{token}}
+
+### Get single workout session detail (expect 200)
+GET {{host}}/workouts/{{sessionId}}
+Authorization: Bearer {{token}}
+
+### Unknown session id (expect 404)
+GET {{host}}/workouts/doesnotexist
+Authorization: Bearer {{token}}
