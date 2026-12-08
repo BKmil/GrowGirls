@@ -87,3 +87,283 @@ Authorization: Bearer {{token}}
 ### Unknown id (expect 404)
 GET {{host}}/exercises/doesnotexist
 Authorization: Bearer {{token}}
+
+
+
+### Create custom exercise (without media, expect 201)
+POST {{host}}/exercises
+Authorization: Bearer {{token}}
+Content-Type: multipart/form-data; boundary=----Boundary123
+
+------Boundary123
+Content-Disposition: form-data; name="name"
+
+Sumo Squat
+------Boundary123
+Content-Disposition: form-data; name="muscleGroup"
+
+glutes
+------Boundary123
+Content-Disposition: form-data; name="instructions"
+
+Stand wide with toes pointed out and squat down under control.
+------Boundary123--
+
+### Create custom exercise (with image, expect 201)
+# Put any small .jpg in backend/test.jpg first (or change the path below)
+# @name createdWithMedia
+POST {{host}}/exercises
+Authorization: Bearer {{token}}
+Content-Type: multipart/form-data; boundary=----Boundary123
+
+------Boundary123
+Content-Disposition: form-data; name="name"
+
+Cable Kickback
+------Boundary123
+Content-Disposition: form-data; name="muscleGroup"
+
+glutes
+------Boundary123
+Content-Disposition: form-data; name="instructions"
+
+Kick heel back and squeeze glute at the top.
+------Boundary123
+Content-Disposition: form-data; name="media"; filename="test.jpg"
+Content-Type: image/jpeg
+
+< ./test.jpg
+------Boundary123--
+
+###
+@mediaUrl = {{createdWithMedia.response.body.mediaUrl}}
+
+### Fetch uploaded media (expect 200)
+GET {{host}}{{mediaUrl}}
+
+### Invalid muscle group (expect 400)
+POST {{host}}/exercises
+Authorization: Bearer {{token}}
+Content-Type: multipart/form-data; boundary=----Boundary123
+
+------Boundary123
+Content-Disposition: form-data; name="name"
+
+Bad Exercise
+------Boundary123
+Content-Disposition: form-data; name="muscleGroup"
+
+banana
+------Boundary123
+Content-Disposition: form-data; name="instructions"
+
+Test instructions.
+------Boundary123--
+
+
+
+
+### Create workout plan (expect 201)
+# @name createdPlan
+POST {{host}}/plans
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Glutes & Core",
+  "description": "Lower body hypertrophy session",
+  "workoutType": "strength",
+  "daysPerWeek": 3,
+  "isActive": true,
+  "exercises": [
+    {
+      "exerciseId": "{{exerciseId}}",
+      "sets": 4,
+      "reps": "10-12",
+      "restSeconds": 90
+    }
+  ]
+}
+
+###
+@planId = {{createdPlan.response.body.id}}
+
+### Update workout plan (expect 200)
+PUT {{host}}/plans/{{planId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Glutes & Core v2",
+  "workoutType": "hybrid",
+  "daysPerWeek": 4,
+  "isActive": true,
+  "exercises": [
+    {
+      "exerciseId": "{{exerciseId}}",
+      "sets": 5,
+      "reps": "8-10",
+      "restSeconds": 120
+    }
+  ]
+}
+
+### Update unknown plan (expect 404)
+PUT {{host}}/plans/doesnotexist
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Ghost Plan",
+  "exercises": [
+    { "exerciseId": "{{exerciseId}}", "sets": 3, "reps": "10", "restSeconds": 60 }
+  ]
+}
+
+
+
+
+### List my custom plans (expect 200)
+GET {{host}}/plans
+Authorization: Bearer {{token}}
+
+### List default templates / discover (expect 200)
+# @name templates
+GET {{host}}/plans/templates
+Authorization: Bearer {{token}}
+
+###
+@templateId = {{templates.response.body.items[0].id}}
+
+### Favorite a template (expect 204)
+PUT {{host}}/plans/{{templateId}}/favorite
+Authorization: Bearer {{token}}
+
+### List favorite plans (should include the template)
+GET {{host}}/plans/favorites
+Authorization: Bearer {{token}}
+
+### Same via query param (?tab=favorites)
+GET {{host}}/plans?tab=favorites
+Authorization: Bearer {{token}}
+
+### Unfavorite template (expect 204)
+DELETE {{host}}/plans/{{templateId}}/favorite
+Authorization: Bearer {{token}}
+
+
+
+### Log a completed workout session (expect 201)
+POST {{host}}/workouts
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "planName": "Glutes & Core",
+  "workoutType": "strength",
+  "durationMinutes": 45,
+  "exercises": [
+    {
+      "exerciseId": "{{exerciseId}}",
+      "sets": [
+        { "weightKg": 60, "reps": 12 },
+        { "weightKg": 65, "reps": 10 },
+        { "weightKg": 70, "reps": 8 }
+      ]
+    }
+  ]
+}
+
+
+### Get workout history (first page, expect 200)
+# @name history
+GET {{host}}/workouts?page=1&limit=10
+Authorization: Bearer {{token}}
+
+###
+@sessionId = {{history.response.body.items[0].id}}
+
+### Filter workout history by type (expect 200)
+GET {{host}}/workouts?workoutType=strength
+Authorization: Bearer {{token}}
+
+### Get single workout session detail (expect 200)
+GET {{host}}/workouts/{{sessionId}}
+Authorization: Bearer {{token}}
+
+### Unknown session id (expect 404)
+GET {{host}}/workouts/doesnotexist
+Authorization: Bearer {{token}}
+
+
+
+### Detail (now includes personalBest and prHistory)
+GET {{host}}/exercises/{{exerciseId}}
+Authorization: Bearer {{token}}
+
+
+
+### Mark a period day (expect 204)
+POST {{host}}/calendar/period
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "date": "2026-12-08" }
+
+### Schedule a workout for today (expect 201)
+# @name scheduled
+POST {{host}}/calendar/schedule
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "date": "2026-12-08",
+  "planId": "{{templateId}}",
+  "timeLabel": "5:30 PM"
+}
+
+###
+@scheduleId = {{scheduled.response.body.id}}
+
+### Fetch calendar for December 2026 (expect 200)
+GET {{host}}/calendar?month=2026-12
+Authorization: Bearer {{token}}
+
+### Mark scheduled workout completed (expect 200)
+PATCH {{host}}/calendar/schedule/{{scheduleId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "isCompleted": true }
+
+### Remove period day (expect 204)
+DELETE {{host}}/calendar/period/2026-12-08
+Authorization: Bearer {{token}}
+
+### Remove scheduled workout (expect 204)
+DELETE {{host}}/calendar/schedule/{{scheduleId}}
+Authorization: Bearer {{token}}
+
+### Dashboard overview (expect 200)
+GET {{host}}/dashboard
+Authorization: Bearer {{token}}
+
+
+
+
+
+### Stats - Week (expect 200)
+GET {{host}}/stats?range=week
+Authorization: Bearer {{token}}
+
+### Stats - Month (expect 200)
+GET {{host}}/stats?range=month
+Authorization: Bearer {{token}}
+
+### Stats - Year (expect 200)
+GET {{host}}/stats?range=year
+Authorization: Bearer {{token}}
+
+### Stats - Invalid range (expect 400)
+GET {{host}}/stats?range=decade
+Authorization: Bearer {{token}}

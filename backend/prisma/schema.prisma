@@ -8,30 +8,37 @@ datasource db {
 }
 
 model User {
-  id           String     @id @default(cuid())
-  email        String     @unique
-  passwordHash String
-  name         String?
-  heightCm     Float?
-  weightKg     Float?
-  birthDate    DateTime?
-  tokenVersion Int        @default(0)
-  createdAt    DateTime   @default(now())
-  favorites    Favorite[]
-  exercises    Exercise[]
+  id                String             @id @default(cuid())
+  email             String             @unique
+  passwordHash      String
+  name              String?
+  heightCm          Float?
+  weightKg          Float?
+  birthDate         DateTime?
+  tokenVersion      Int                @default(0)
+  createdAt         DateTime           @default(now())
+  favorites         Favorite[]
+  exercises         Exercise[]
+  plans             WorkoutPlan[]
+  favoritePlans     FavoritePlan[]
+  sessions          WorkoutSession[]
+  scheduledWorkouts ScheduledWorkout[]
+  periodDays        PeriodDay[]
 }
 
 model Exercise {
-  id           String     @id @default(cuid())
+  id           String                @id @default(cuid())
   name         String
   muscleGroup  String
   instructions String
   mediaUrl     String?
   mediaType    String?
   createdById  String?
-  createdBy    User?      @relation(fields: [createdById], references: [id], onDelete: Cascade)
+  createdBy    User?                 @relation(fields: [createdById], references: [id], onDelete: Cascade)
   favorites    Favorite[]
-  createdAt    DateTime   @default(now())
+  planItems    WorkoutPlanExercise[]
+  setLogs      WorkoutSetLog[]
+  createdAt    DateTime              @default(now())
 
   @@index([muscleGroup])
 }
@@ -44,4 +51,102 @@ model Favorite {
   createdAt  DateTime @default(now())
 
   @@id([userId, exerciseId])
+}
+
+model WorkoutPlan {
+  id                String                @id @default(cuid())
+  userId            String?
+  user              User?                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name              String
+  description       String?
+  workoutType       String                @default("strength")
+  daysPerWeek       Int                   @default(3)
+  estimatedMinutes  Int                   @default(45)
+  isActive          Boolean               @default(false)
+  exercises         WorkoutPlanExercise[]
+  favoritedBy       FavoritePlan[]
+  sessions          WorkoutSession[]
+  scheduledWorkouts ScheduledWorkout[]
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
+
+  @@index([userId])
+}
+
+model WorkoutPlanExercise {
+  id          String      @id @default(cuid())
+  planId      String
+  plan        WorkoutPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  exerciseId  String
+  exercise    Exercise    @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+  order       Int
+  sets        Int         @default(3)
+  reps        String      @default("10-12")
+  restSeconds Int         @default(60)
+
+  @@index([planId])
+}
+
+model FavoritePlan {
+  userId    String
+  planId    String
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan      WorkoutPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  createdAt DateTime    @default(now())
+
+  @@id([userId, planId])
+}
+
+model WorkoutSession {
+  id              String          @id @default(cuid())
+  userId          String
+  user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  planId          String?
+  plan            WorkoutPlan?    @relation(fields: [planId], references: [id], onDelete: SetNull)
+  planName        String
+  workoutType     String          @default("strength")
+  durationMinutes Int
+  totalVolumeKg   Float           @default(0)
+  totalSets       Int             @default(0)
+  completedAt     DateTime        @default(now())
+  sets            WorkoutSetLog[]
+
+  @@index([userId, completedAt])
+}
+
+model WorkoutSetLog {
+  id         String         @id @default(cuid())
+  sessionId  String
+  session    WorkoutSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  exerciseId String
+  exercise   Exercise       @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+  setNumber  Int
+  weightKg   Float          @default(0)
+  reps       Int
+
+  @@index([sessionId])
+  @@index([exerciseId])
+}
+
+model ScheduledWorkout {
+  id          String      @id @default(cuid())
+  userId      String
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  planId      String
+  plan        WorkoutPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  date        String
+  timeLabel   String?
+  isCompleted Boolean     @default(false)
+  createdAt   DateTime    @default(now())
+
+  @@index([userId, date])
+}
+
+model PeriodDay {
+  userId    String
+  date      String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([userId, date])
 }
