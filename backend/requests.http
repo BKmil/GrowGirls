@@ -347,3 +347,23 @@ Authorization: Bearer {{token}}
 ### Dashboard overview (expect 200)
 GET {{host}}/dashboard
 Authorization: Bearer {{token}}
+
+
+
+
+
+### Stats - Week (expect 200)
+GET {{host}}/stats?range=week
+Authorization: Bearer {{token}}
+
+### Stats - Month (expect 200)
+GET {{host}}/stats?range=month
+Authorization: Bearer {{token}}
+
+### Stats - Year (expect 200)
+GET {{host}}/stats?range=year
+Authorization: Bearer {{token}}
+
+### Stats - Invalid range (expect 400)
+GET {{host}}/stats?range=decade
+Authorization: Bearer {{token}}
