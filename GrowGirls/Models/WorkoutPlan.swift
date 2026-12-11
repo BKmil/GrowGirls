@@ -7,6 +7,14 @@ enum WorkoutTypeTag: String, CaseIterable, Identifiable, Codable, Hashable {
     case hybrid = "Hybrid"
     
     var id: String { rawValue }
+
+    init(from decoder: Decoder) throws {
+        let value = try decoder.singleValueContainer().decode(String.self)
+        guard let type = Self(rawValue: value.capitalized) else {
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Unknown workout type"))
+        }
+        self = type
+    }
     
     var color: Color {
         switch self {

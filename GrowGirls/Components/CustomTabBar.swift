@@ -71,5 +71,6 @@ struct CustomTabBar: View {
             .foregroundColor(isSelected ? .brandPink : Color.gray.opacity(0.8))
             .frame(maxWidth: .infinity)
         }
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
