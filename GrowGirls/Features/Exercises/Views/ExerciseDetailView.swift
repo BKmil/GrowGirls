@@ -1,4 +1,5 @@
 import SwiftUI
+import AVKit
 
 struct ExerciseDetailView: View {
     @State private var viewModel: ExerciseDetailViewModel
@@ -31,6 +32,15 @@ struct ExerciseDetailView: View {
                         tagsRowSection
                         howToPerformSection
                         lastPerformanceCard
+                        if let error = viewModel.errorMessage {
+                            Text(error).foregroundStyle(.secondary)
+                        }
+                        if !viewModel.records.isEmpty {
+                            Text("Personal records").font(.headline)
+                            ForEach(Array(viewModel.records.enumerated()), id: \.offset) { _, record in
+                                LabeledContent(record.formattedSummary, value: record.achievedAt?.formatted(date: .abbreviated, time: .omitted) ?? "")
+                            }
+                        }
                     }
                     .padding(.horizontal, 20)
                     .padding(.top, 4)
@@ -86,7 +96,9 @@ struct ExerciseDetailView: View {
     
     private var mediaCardSection: some View {
         Group {
-            if let urlString = viewModel.exercise.mediaUrl, let url = URL(string: urlString) {
+            if let url = viewModel.exercise.resolvedMediaURL, viewModel.exercise.mediaType == "video" {
+                VideoPlayer(player: AVPlayer(url: url))
+            } else if let url = viewModel.exercise.resolvedMediaURL {
                 AsyncImage(url: url) { image in
                     image
                         .resizable()

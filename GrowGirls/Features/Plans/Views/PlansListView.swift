@@ -4,6 +4,7 @@ struct PlansListView: View {
     @State private var viewModel = PlansViewModel()
     @State private var selectedPlan: WorkoutPlan?
     @State private var isShowingCreatePlan = false
+    @State private var planToEdit: WorkoutPlan?
     @Environment(\.dismiss) private var dismiss
     
     var onStartPlan: ((WorkoutPlan) -> Void)? = nil
@@ -15,8 +16,18 @@ struct PlansListView: View {
             VStack(alignment: .leading, spacing: 18) {
                 headerView
                 tabPillsRow
-                
-                if viewModel.displayedPlans.isEmpty {
+
+                if viewModel.isLoading && viewModel.displayedPlans.isEmpty {
+                    ProgressView("Loading plans")
+                    Spacer()
+                } else if let error = viewModel.errorMessage {
+                    Text(error).foregroundStyle(.red)
+                    Button("Reload plans") {
+                        Task { await viewModel.loadPlans() }
+                    }
+                    .disabled(viewModel.isLoading || viewModel.isSaving)
+                    Spacer()
+                } else if viewModel.displayedPlans.isEmpty {
                     emptyStateView
                 } else {
                     ScrollView(showsIndicators: false) {
@@ -27,9 +38,7 @@ struct PlansListView: View {
                                     backgroundColor: viewModel.cardBackgroundColor(for: index),
                                     isFavorite: viewModel.isFavorite(plan),
                                     onToggleFavorite: {
-                                        withAnimation(.easeInOut(duration: 0.18)) {
-                                            viewModel.toggleFavorite(plan)
-                                        }
+                                        Task { await viewModel.toggleFavorite(plan) }
                                     }
                                 )
                                 .onTapGesture {
@@ -42,19 +51,16 @@ struct PlansListView: View {
                                         Label("Start workout", systemImage: "play.fill")
                                     }
                                     
-                                    Button {
-                                        viewModel.setActivePlan(plan)
-                                    } label: {
-                                        Label("Set as active plan", systemImage: "checkmark.circle")
-                                    }
-                                    
-                                    if viewModel.selectedTab == .myPlans {
-                                        Button(role: .destructive) {
-                                            withAnimation {
-                                                viewModel.deletePlan(plan)
-                                            }
+                                    if viewModel.plans.contains(where: { $0.id == plan.id }) {
+                                        Button {
+                                            Task { await viewModel.setActivePlan(plan) }
                                         } label: {
-                                            Label("Delete plan", systemImage: "trash")
+                                            Label("Set as active plan", systemImage: "checkmark.circle")
+                                        }
+                                        Button {
+                                            planToEdit = plan
+                                        } label: {
+                                            Label("Edit plan", systemImage: "pencil")
                                         }
                                     }
                                 }
@@ -68,6 +74,7 @@ struct PlansListView: View {
             }
             
             floatingCreateButton
+                .disabled(viewModel.isLoading || viewModel.isSaving || viewModel.errorMessage != nil)
         }
         .navigationBarHidden(true)
         .task {
@@ -76,20 +83,17 @@ struct PlansListView: View {
         .navigationDestination(item: $selectedPlan) { plan in
             PlanDetailView(
                 plan: plan,
-                onSetActive: { viewModel.setActivePlan(plan) },
                 onStartWorkout: { onStartPlan?(plan) }
             )
         }
         .sheet(isPresented: $isShowingCreatePlan) {
-            CreateRoutineView { newPlan in
-                var planToInsert = newPlan
-                if viewModel.plans.isEmpty {
-                    planToInsert.isActive = true
-                }
-                viewModel.plans.insert(planToInsert, at: 0)
-                Task {
-                    await viewModel.persistNewPlan(planToInsert)
-                }
+            CreateRoutineView(makeActive: viewModel.plans.isEmpty) {
+                Task { await viewModel.loadPlans() }
+            }
+        }
+        .sheet(item: $planToEdit) { plan in
+            CreateRoutineView(editingPlan: plan) {
+                Task { await viewModel.loadPlans() }
             }
         }
     }
@@ -239,7 +243,6 @@ struct WorkoutPlanCardView: View {
 
 struct PlanDetailView: View {
     let plan: WorkoutPlan
-    var onSetActive: () -> Void
     var onStartWorkout: () -> Void
     
     @Environment(\.dismiss) private var dismiss
@@ -327,24 +330,22 @@ struct PlanDetailView: View {
                         }
                     }
                     .padding(.horizontal, 20)
-                    .padding(.bottom, 100)
+                    .padding(.bottom, 16)
                 }
+
+                Button(action: onStartWorkout) {
+                    Text("Start this workout")
+                        .font(.headline)
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 16)
+                        .background(Color.brandPink)
+                        .clipShape(Capsule())
+                        .shadow(color: Color.brandPink.opacity(0.3), radius: 8, y: 4)
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
             }
-            
-            Button {
-                onStartWorkout()
-            } label: {
-                Text("Start this workout")
-                    .font(.headline)
-                    .foregroundColor(.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 16)
-                    .background(Color.brandPink)
-                    .clipShape(Capsule())
-                    .shadow(color: Color.brandPink.opacity(0.3), radius: 8, y: 4)
-            }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 16)
         }
         .navigationBarHidden(true)
     }

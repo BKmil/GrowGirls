@@ -85,9 +85,8 @@ final class CalendarViewModel {
     private let calendar = Calendar.current
     private let averageCycleLength: Int = 28
     
-    init() {
-        loadSampleCalendarData()
-    }
+    var errorMessage: String?
+    private var isSaving = false
     
     var workoutsForSelectedDate: [ScheduledWorkout] {
         scheduledWorkouts.filter { calendar.isDate($0.date, inSameDayAs: selectedDate) }
@@ -110,58 +109,39 @@ final class CalendarViewModel {
     }
     
     func assignPlan(_ plan: WorkoutPlan, to date: Date) {
-        let newSchedule = ScheduledWorkout(
-            id: "sched_\(UUID().uuidString.prefix(8))",
-            date: date,
-            plan: plan,
-            isCompleted: false
-        )
-        scheduledWorkouts.append(newSchedule)
-        
-        Task {
-            await persistScheduledWorkout(newSchedule)
-        }
+        let body = ["planId": plan.id, "date": ProfileDetails.dateFormat.string(from: date)]
+        changeCalendar("calendar/schedule", method: "POST", body: try? JSONEncoder().encode(body))
     }
-    
+
     func removeScheduledWorkout(id: String) {
-        scheduledWorkouts.removeAll { $0.id == id }
-        
-        Task {
-            await deleteScheduledWorkout(id: id)
-        }
+        changeCalendar("calendar/schedule/\(id)", method: "DELETE")
     }
-    
+
     func toggleCompletion(for id: String) {
-        guard let index = scheduledWorkouts.firstIndex(where: { $0.id == id }) else { return }
-        scheduledWorkouts[index].isCompleted.toggle()
+        guard let item = scheduledWorkouts.first(where: { $0.id == id }) else { return }
+        let body = ["isCompleted": !item.isCompleted]
+        changeCalendar("calendar/schedule/\(id)", method: "PATCH", body: try? JSONEncoder().encode(body))
     }
-    
+
     func isPeriodDay(_ date: Date) -> Bool {
         periodDays.contains(calendar.startOfDay(for: date))
     }
     
     func isOvulationWindowDay(_ date: Date) -> Bool {
-        let info = cyclePhaseInfo(for: date)
+        guard let info = cyclePhaseInfo(for: date) else { return false }
         return (14...16).contains(info.cycleDay) && !isPeriodDay(date)
     }
     
     func togglePeriodDay(_ date: Date) {
-        let normalized = calendar.startOfDay(for: date)
-        let isNowPeriod: Bool
-        if periodDays.contains(normalized) {
-            periodDays.remove(normalized)
-            isNowPeriod = false
+        let day = ProfileDetails.dateFormat.string(from: date)
+        if isPeriodDay(date) {
+            changeCalendar("calendar/period/\(day)", method: "DELETE")
         } else {
-            periodDays.insert(normalized)
-            isNowPeriod = true
-        }
-        
-        Task {
-            await persistPeriodDay(date: normalized, isPeriod: isNowPeriod)
+            changeCalendar("calendar/period", method: "POST", body: try? JSONEncoder().encode(["date": day]))
         }
     }
-    
-    func cyclePhaseInfo(for date: Date) -> CyclePhaseInfo {
+
+    func cyclePhaseInfo(for date: Date) -> CyclePhaseInfo? {
         let targetDay = calendar.startOfDay(for: date)
         
         if isPeriodDay(targetDay) {
@@ -194,7 +174,7 @@ final class CalendarViewModel {
             return CyclePhaseInfo(phase: phase, cycleDay: cycleDay)
         }
         
-        return CyclePhaseInfo(phase: .follicular, cycleDay: 8)
+        return nil
     }
     
     func changeMonth(by value: Int) {
@@ -222,100 +202,53 @@ final class CalendarViewModel {
         return days
     }
     
-    func loadSampleCalendarData() {
-        let today = calendar.startOfDay(for: Date())
-        selectedDate = today
-        currentMonth = today
-        
-        // Seed 4 period days 15 days before today so today lands on Cycle Day 16 (Ovulation phase) as in mockup
-        periodDays.removeAll()
-        for offset in -15 ... -12 {
-            if let d = calendar.date(byAdding: .day, value: offset, to: today) {
-                periodDays.insert(d)
+    func loadCalendarData() async {
+        guard !isLoading else { return }
+        isLoading = true
+        errorMessage = nil
+        defer { isLoading = false }
+        do {
+            let data = try await WorkoutPlansAPI.shared.request("calendar")
+            let calendar = try JSONDecoder().decode(CalendarResponse.self, from: data)
+            let plans = try await WorkoutPlansAPI.shared.loadPlans()
+            let plansByID = Dictionary(uniqueKeysWithValues: plans.map { ($0.plan.id, $0.plan) })
+            let formatter = ProfileDetails.dateFormat
+            periodDays = Set(calendar.periodDays.compactMap { formatter.date(from: $0) })
+            scheduledWorkouts = calendar.scheduledWorkouts.compactMap { item in
+                guard let date = formatter.date(from: item.date), let plan = plansByID[item.plan.id] else { return nil }
+                return ScheduledWorkout(id: item.id, date: date, plan: plan,
+                                        isCompleted: item.isCompleted, timeLabel: item.timeLabel)
+            }
+        } catch {
+            if !Task.isCancelled { errorMessage = error.localizedDescription }
+        }
+    }
+
+    private func changeCalendar(_ path: String, method: String, body: Data? = nil) {
+        guard !isSaving, !isLoading else { return }
+        isSaving = true
+        errorMessage = nil
+        Task {
+            defer { isSaving = false }
+            do {
+                _ = try await WorkoutPlansAPI.shared.request(path, method: method, body: body)
+                await loadCalendarData()
+            } catch {
+                errorMessage = error.localizedDescription
             }
         }
-        
-        let glutesPlan = WorkoutPlan(
-            id: "plan_1",
-            name: "Glutes & Core",
-            description: "Focused lower body and core strength session.",
-            workoutType: .strength,
-            daysPerWeek: 3,
-            estimatedMinutes: 45,
-            focusAreas: ["Glutes", "Core"],
-            exercises: [],
-            isActive: true
-        )
-        
-        let cardioPlan = WorkoutPlan(
-            id: "plan_2",
-            name: "Full Body Sculpt",
-            description: "High-energy cardio and toning circuit.",
-            workoutType: .cardio,
-            daysPerWeek: 2,
-            estimatedMinutes: 40,
-            focusAreas: ["Full Body"],
-            exercises: [],
-            isActive: false
-        )
-        
-        let mobilityPlan = WorkoutPlan(
-            id: "plan_3",
-            name: "Pilates Reset",
-            description: "Gentle core stability and hip mobility.",
-            workoutType: .mobility,
-            daysPerWeek: 2,
-            estimatedMinutes: 30,
-            focusAreas: ["Core", "Mobility"],
-            exercises: [],
-            isActive: false
-        )
-        
-        scheduledWorkouts = [
-            ScheduledWorkout(
-                id: "sched_1",
-                date: today,
-                plan: glutesPlan,
-                isCompleted: false
-            ),
-            ScheduledWorkout(
-                id: "sched_2",
-                date: calendar.date(byAdding: .day, value: -7, to: today) ?? today,
-                plan: glutesPlan,
-                isCompleted: true
-            ),
-            ScheduledWorkout(
-                id: "sched_3",
-                date: calendar.date(byAdding: .day, value: -18, to: today) ?? today,
-                plan: cardioPlan,
-                isCompleted: true
-            ),
-            ScheduledWorkout(
-                id: "sched_4",
-                date: calendar.date(byAdding: .day, value: 7, to: today) ?? today,
-                plan: mobilityPlan,
-                isCompleted: false
-            )
-        ]
     }
-    
-    @MainActor
-    func loadCalendarData() async {
-        // Placeholder ready to swap with GET /calendar endpoint (period days & scheduled workouts)
-    }
-    
-    @MainActor
-    func persistPeriodDay(date: Date, isPeriod: Bool) async {
-        // Placeholder ready to swap with POST / DELETE /calendar/period endpoint
-    }
-    
-    @MainActor
-    func persistScheduledWorkout(_ item: ScheduledWorkout) async {
-        // Placeholder ready to swap with POST /calendar/schedule endpoint
-    }
-    
-    @MainActor
-    func deleteScheduledWorkout(id: String) async {
-        // Placeholder ready to swap with DELETE /calendar/schedule/:id endpoint
+
+    private struct CalendarResponse: Decodable {
+        let periodDays: [String]
+        let scheduledWorkouts: [Schedule]
+        struct Schedule: Decodable {
+            let id: String
+            let date: String
+            let isCompleted: Bool
+            let timeLabel: String?
+            let plan: PlanID
+        }
+        struct PlanID: Decodable { let id: String }
     }
 }

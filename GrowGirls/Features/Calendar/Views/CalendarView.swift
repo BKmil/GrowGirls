@@ -17,6 +17,10 @@ struct CalendarView: View {
                     calendarGridCard
                     legendRow
                     selectedDayCard
+                    if let error = viewModel.errorMessage {
+                        Text(error).foregroundStyle(.secondary)
+                        Button("Try again") { Task { await viewModel.loadCalendarData() } }
+                    }
                     cyclePhaseInsightCard
                 }
                 .padding(.horizontal, 20)
@@ -271,16 +275,16 @@ struct CalendarView: View {
         .shadow(color: .black.opacity(0.03), radius: 8, y: 3)
     }
     
+    @ViewBuilder
     private var cyclePhaseInsightCard: some View {
-        let info = viewModel.cyclePhaseInfo(for: viewModel.selectedDate)
-        
-        return VStack(alignment: .leading, spacing: 8) {
+        if let info = viewModel.cyclePhaseInfo(for: viewModel.selectedDate) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Image(systemName: info.phase.iconName)
                     .font(.system(size: 12, weight: .bold))
                     .foregroundColor(info.phase.accentColor)
                 
-                Text("CYCLE DAY \(info.cycleDay) · \(info.phase.rawValue.uppercased())")
+                Text("ESTIMATED DAY \(info.cycleDay) · \(info.phase.rawValue.uppercased())")
                     .font(.system(size: 10, weight: .bold))
                     .tracking(0.6)
                     .foregroundColor(.primary.opacity(0.75))
@@ -300,6 +304,11 @@ struct CalendarView: View {
         .padding(18)
         .background(info.phase.cardBackgroundColor)
         .clipShape(RoundedRectangle(cornerRadius: 22))
+        } else {
+            Text("Mark a period day to see an estimated cycle phase.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
     }
     
     private func workoutDotColor(for type: WorkoutTypeTag) -> Color {

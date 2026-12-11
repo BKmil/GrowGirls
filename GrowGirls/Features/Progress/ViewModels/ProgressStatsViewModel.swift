@@ -45,13 +45,13 @@ struct StatBarPoint: Identifiable {
     let value: Double
 }
 
-struct MuscleBalanceRowData: Identifiable {
-    let id = UUID()
+struct MuscleBalanceRowData: Identifiable, Decodable {
+    var id: String { name }
     let name: String
     let percentage: Int
 }
 
-struct RangeStatsSnapshot {
+struct RangeStatsSnapshot: Decodable {
     let totalVolumeKg: Double
     let volumeDeltaPercent: Int
     let volumeSeries: [Double]
@@ -74,9 +74,7 @@ final class ProgressStatsViewModel {
     
     private var statsByRange: [StatsTimeRange: RangeStatsSnapshot] = [:]
     
-    init() {
-        loadSampleStats()
-    }
+    var errorMessage: String?
     
     var currentSlide: StatsCarouselSlide {
         StatsCarouselSlide(rawValue: activeSlideIndex) ?? .volume
@@ -141,88 +139,16 @@ final class ProgressStatsViewModel {
         activeSlideIndex = (activeSlideIndex + 1) % count
     }
     
-    func loadSampleStats() {
-        statsByRange = [
-            .week: RangeStatsSnapshot(
-                totalVolumeKg: 4820,
-                volumeDeltaPercent: 8,
-                volumeSeries: [950, 0, 1200, 820, 0, 1100, 750],
-                totalDurationMinutes: 185,
-                durationDeltaPercent: 5,
-                durationSeries: [45, 0, 50, 35, 0, 30, 25],
-                totalWorkouts: 4,
-                workoutsDeltaPercent: 12,
-                workoutsSeries: [1, 0, 1, 1, 0, 1, 0],
-                muscleBalance: [
-                    MuscleBalanceRowData(name: "Glutes", percentage: 88),
-                    MuscleBalanceRowData(name: "Legs", percentage: 74),
-                    MuscleBalanceRowData(name: "Core", percentage: 60),
-                    MuscleBalanceRowData(name: "Upper body", percentage: 44),
-                    MuscleBalanceRowData(name: "Back", percentage: 36)
-                ]
-            ),
-            .month: RangeStatsSnapshot(
-                totalVolumeKg: 18420,
-                volumeDeltaPercent: 14,
-                volumeSeries: [
-                    620, 880, 740, 1100, 920, 1340, 980, 1180,
-                    790, 1050, 1420, 1150, 860, 1290, 1080, 940,
-                    1210, 830, 1160, 1390, 970, 1120, 890, 1260
-                ],
-                totalDurationMinutes: 740,
-                durationDeltaPercent: 11,
-                durationSeries: [
-                    35, 45, 40, 55, 48, 60, 42, 52,
-                    38, 46, 58, 50, 40, 54, 48, 44,
-                    50, 36, 52, 62, 45, 49, 41, 56
-                ],
-                totalWorkouts: 16,
-                workoutsDeltaPercent: 18,
-                workoutsSeries: [
-                    1, 1, 0, 1, 1, 1, 0, 1,
-                    1, 0, 1, 1, 1, 1, 0, 1,
-                    1, 0, 1, 1, 1, 0, 1, 1
-                ],
-                muscleBalance: [
-                    MuscleBalanceRowData(name: "Glutes", percentage: 84),
-                    MuscleBalanceRowData(name: "Legs", percentage: 72),
-                    MuscleBalanceRowData(name: "Core", percentage: 58),
-                    MuscleBalanceRowData(name: "Upper body", percentage: 46),
-                    MuscleBalanceRowData(name: "Back", percentage: 39)
-                ]
-            ),
-            .year: RangeStatsSnapshot(
-                totalVolumeKg: 214600,
-                volumeDeltaPercent: 24,
-                volumeSeries: [
-                    14200, 15800, 16400, 15100, 17900, 18420,
-                    17200, 19100, 18600, 20300, 19800, 21780
-                ],
-                totalDurationMinutes: 8640,
-                durationDeltaPercent: 19,
-                durationSeries: [
-                    610, 650, 680, 640, 720, 740,
-                    700, 760, 750, 810, 790, 890
-                ],
-                totalWorkouts: 186,
-                workoutsDeltaPercent: 21,
-                workoutsSeries: [
-                    13, 14, 15, 14, 16, 16,
-                    15, 17, 16, 17, 16, 17
-                ],
-                muscleBalance: [
-                    MuscleBalanceRowData(name: "Glutes", percentage: 86),
-                    MuscleBalanceRowData(name: "Legs", percentage: 75),
-                    MuscleBalanceRowData(name: "Core", percentage: 62),
-                    MuscleBalanceRowData(name: "Upper body", percentage: 48),
-                    MuscleBalanceRowData(name: "Back", percentage: 41)
-                ]
-            )
-        ]
-    }
-    
-    @MainActor
     func loadStats() async {
-        // Placeholder ready to swap with API call later
+        let range = selectedRange
+        errorMessage = nil
+        do {
+            let data = try await WorkoutPlansAPI.shared.request("stats", query: [
+                .init(name: "range", value: range.rawValue.lowercased())
+            ])
+            statsByRange[range] = try JSONDecoder().decode(RangeStatsSnapshot.self, from: data)
+        } catch {
+            if !Task.isCancelled && range == selectedRange { errorMessage = error.localizedDescription }
+        }
     }
 }

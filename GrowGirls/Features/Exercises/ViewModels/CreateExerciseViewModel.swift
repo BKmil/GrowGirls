@@ -31,68 +31,58 @@ enum ExerciseMediaType: String, CaseIterable, Identifiable {
 @Observable
 final class CreateExerciseViewModel {
     var name: String = ""
-    var selectedMuscleGroup: String = "Glutes"
+    var selectedMuscleGroup = ""
     var instructions: String = ""
     var selectedMediaType: ExerciseMediaType = .photo
     var selectedMediaData: Data? = nil
-    var selectedMediaFileName: String? = nil
-    var mediaUrl: String = ""
-    
+    var mediaContentType: String?
+
     var availableMuscleGroups: [String] = []
     
     var isSubmitting: Bool = false
     var errorMessage: String?
     
-    init() {
-        loadSampleMuscleGroups()
-    }
-    
     var isFormValid: Bool {
-        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+        !instructions.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+        !selectedMuscleGroup.isEmpty
     }
-    
-    var hasSelectedMedia: Bool {
-        selectedMediaData != nil || !mediaUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-    
-    func loadSampleMuscleGroups() {
-        availableMuscleGroups = [
-            "Glutes", "Legs", "Hamstrings", "Core", "Chest", "Back", "Shoulders", "Arms"
-        ]
-    }
-    
+
+    var hasSelectedMedia: Bool { selectedMediaData != nil }
+
     func clearSelectedMedia() {
         selectedMediaData = nil
-        selectedMediaFileName = nil
-        mediaUrl = ""
+        mediaContentType = nil
     }
-    
-    @MainActor
+
     func loadMuscleGroups() async {
-        // Placeholder ready to swap with GET /exercises/muscle-groups endpoint
+        do {
+            availableMuscleGroups = try await ExerciseService.shared.fetchMuscleGroups()
+            if !availableMuscleGroups.contains(selectedMuscleGroup) {
+                selectedMuscleGroup = availableMuscleGroups.first ?? ""
+            }
+        } catch {
+            if !Task.isCancelled { errorMessage = error.localizedDescription }
+        }
     }
-    
-    @MainActor
+
     func submit() async -> Exercise? {
-        guard isFormValid else { return nil }
+        guard isFormValid, !isSubmitting else { return nil }
         isSubmitting = true
         errorMessage = nil
         defer { isSubmitting = false }
-        
-        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let trimmedInstructions = instructions.trimmingCharacters(in: .whitespacesAndNewlines)
-        
-        // Placeholder ready to swap with multipart POST /exercises endpoint (uploading selectedMediaData + metadata)
-        return Exercise(
-            id: "ex_\(UUID().uuidString.prefix(8))",
-            name: trimmedName,
-            muscleGroup: selectedMuscleGroup.lowercased(),
-            instructions: trimmedInstructions.isEmpty
-                ? "Maintain controlled tempo and full range of motion."
-                : trimmedInstructions,
-            mediaUrl: mediaUrl.isEmpty ? nil : mediaUrl,
-            mediaType: selectedMediaType.apiValue,
-            isFavorite: false
-        )
+
+        var media: ExerciseService.Media?
+        if let selectedMediaData, let mediaContentType {
+            media = .init(data: selectedMediaData, contentType: mediaContentType)
+        }
+        do {
+            return try await ExerciseService.shared.createExercise(
+                name: name, muscleGroup: selectedMuscleGroup, instructions: instructions, media: media
+            )
+        } catch {
+            errorMessage = error.localizedDescription
+            return nil
+        }
     }
 }

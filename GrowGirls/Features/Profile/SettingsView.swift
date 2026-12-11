@@ -27,6 +27,8 @@ enum RestTimerPreset: Int, CaseIterable, Identifiable {
 }
 
 struct SettingsView: View {
+    @State private var isLoggingOut = false
+    @State private var logoutError: String?
     // The file is divided into five numbered sections:
     // 1. values needed by the screen
     // 2. the main screen layout
@@ -193,11 +195,20 @@ struct SettingsView: View {
 
     private var logOutButton: some View {
         Button {
-            appState.logOut()
+            Task {
+                guard !isLoggingOut else { return }
+                isLoggingOut = true
+                defer { isLoggingOut = false }
+                do {
+                    try await appState.logOut()
+                } catch {
+                    logoutError = error.localizedDescription
+                }
+            }
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: "rectangle.portrait.and.arrow.right")
-                Text("Log out")
+                Text(isLoggingOut ? "Logging out…" : "Log out")
             }
             .font(.system(size: 14, weight: .medium))
             .foregroundColor(.brandPink)
@@ -209,6 +220,15 @@ struct SettingsView: View {
                 Capsule()
                     .stroke(Color.brandPink.opacity(0.35), lineWidth: 1)
             }
+        }
+        .disabled(isLoggingOut)
+        .alert("Couldn’t log out", isPresented: Binding(
+            get: { logoutError != nil },
+            set: { if !$0 { logoutError = nil } }
+        )) {
+            Button("OK", role: .cancel) { logoutError = nil }
+        } message: {
+            Text(logoutError ?? "")
         }
     }
 
