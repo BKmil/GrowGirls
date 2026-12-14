@@ -40,14 +40,14 @@ struct ProfileView: View {
         }
         .navigationBarHidden(true)
         .task {
-            await viewModel.loadProfile()
+            viewModel.loadProfile()
+            await viewModel.loadActivity()
         }
         .onChange(of: selectedAvatarItem) {
             Task {
                 if let item = selectedAvatarItem,
                    let data = try? await item.loadTransferable(type: Data.self) {
                     viewModel.avatarImageData = data
-                    viewModel.saveBiometricsLocally()
                 }
             }
         }
@@ -191,7 +191,7 @@ struct ProfileView: View {
                     .font(.caption.bold())
                     .foregroundColor(.primary)
                 
-                TextField("62", text: $viewModel.weightKgText)
+                TextField("Enter weight", text: $viewModel.weightKgText)
                     .keyboardType(.decimalPad)
                     .font(.subheadline.weight(.medium))
                     .foregroundColor(.primary)
@@ -203,9 +203,6 @@ struct ProfileView: View {
                         RoundedRectangle(cornerRadius: 16)
                             .stroke(Color.gray.opacity(0.1), lineWidth: 1)
                     )
-                    .onChange(of: viewModel.weightKgText) {
-                        viewModel.saveBiometricsLocally()
-                    }
             }
             
             VStack(alignment: .leading, spacing: 6) {
@@ -213,7 +210,7 @@ struct ProfileView: View {
                     .font(.caption.bold())
                     .foregroundColor(.primary)
                 
-                TextField("168", text: $viewModel.heightCmText)
+                TextField("Enter height", text: $viewModel.heightCmText)
                     .keyboardType(.decimalPad)
                     .font(.subheadline.weight(.medium))
                     .foregroundColor(.primary)
@@ -225,9 +222,6 @@ struct ProfileView: View {
                         RoundedRectangle(cornerRadius: 16)
                             .stroke(Color.gray.opacity(0.1), lineWidth: 1)
                     )
-                    .onChange(of: viewModel.heightCmText) {
-                        viewModel.saveBiometricsLocally()
-                    }
             }
             
             VStack(alignment: .leading, spacing: 6) {
@@ -260,6 +254,17 @@ struct ProfileView: View {
                 }
                 .buttonStyle(.plain)
             }
+
+            if let error = viewModel.errorMessage {
+                Text(error).font(.footnote).foregroundStyle(.red)
+            }
+            Button(viewModel.isSaving ? "Saving…" : "Save profile") {
+                Task { await viewModel.saveBiometrics() }
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(.brandPink)
+            .disabled(viewModel.isSaving)
+            .frame(maxWidth: .infinity, alignment: .center)
         }
     }
     
@@ -278,7 +283,7 @@ struct ProfileView: View {
             
             Spacer()
             
-            Text(viewModel.bmiCategory.label)
+            Text(viewModel.bmiValue > 0 ? viewModel.bmiCategory.label : "Add height and weight")
                 .font(.caption.weight(.semibold))
                 .foregroundColor(.white)
                 .padding(.horizontal, 16)
@@ -302,7 +307,7 @@ struct ProfileView: View {
                 Spacer()
                 
                 Button("Done") {
-                    viewModel.saveBiometricsLocally()
+                    viewModel.hasBirthDate = true
                     isShowingBirthDatePicker = false
                 }
                 .font(.subheadline.bold())

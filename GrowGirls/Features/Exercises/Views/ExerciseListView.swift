@@ -27,6 +27,10 @@ struct ExerciseListView: View {
                 headerView
                 searchBar
                 muscleGroupPills
+                if let error = viewModel.errorMessage {
+                    Text(error).font(.footnote).foregroundStyle(.secondary)
+                    Button("Reload exercises") { Task { await viewModel.loadInitialData() } }
+                }
                 
                 if viewModel.isLoading && viewModel.exercises.isEmpty {
                     Spacer()
@@ -83,12 +87,7 @@ struct ExerciseListView: View {
         .navigationBarHidden(true)
         .navigationDestination(item: $selectedDetailExercise) { exercise in
             ExerciseDetailView(exercise: exercise) { newFavoriteState in
-                if let allIdx = viewModel.allExercises.firstIndex(where: { $0.id == exercise.id }) {
-                    viewModel.allExercises[allIdx].isFavorite = newFavoriteState
-                }
-                if let idx = viewModel.exercises.firstIndex(where: { $0.id == exercise.id }) {
-                    viewModel.exercises[idx].isFavorite = newFavoriteState
-                }
+                viewModel.setFavorite(newFavoriteState, exerciseID: exercise.id)
             }
         }
         .sheet(isPresented: $isShowingCreateSheet) {
@@ -227,7 +226,7 @@ struct ExerciseCardView: View {
         VStack(alignment: .leading, spacing: 0) {
             ZStack(alignment: .topTrailing) {
                 Group {
-                    if let urlString = exercise.mediaUrl, let url = URL(string: urlString) {
+                    if let url = exercise.resolvedMediaURL, exercise.mediaType != "video" {
                         AsyncImage(url: url) { image in
                             image
                                 .resizable()

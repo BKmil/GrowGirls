@@ -4,16 +4,14 @@ import SwiftUI
 final class ExerciseDetailViewModel {
     var exercise: Exercise
     var personalBest: ExercisePersonalBest?
-    var isLoading: Bool = false
+    var isLoading = false
+    var isChangingFavorite = false
+    var records: [ExercisePersonalBest] = []
     var errorMessage: String?
     
     init(exercise: Exercise, personalBest: ExercisePersonalBest? = nil) {
         self.exercise = exercise
-        if let personalBest {
-            self.personalBest = personalBest
-        } else {
-            loadSamplePersonalBest()
-        }
+        self.personalBest = personalBest
     }
     
     var isFavorite: Bool {
@@ -37,7 +35,7 @@ final class ExerciseDetailViewModel {
     
     var formattedLastPerformance: String {
         guard let pb = personalBest else {
-            return "12 kg · 8 reps"
+            return "No workout logged yet"
         }
         let weightText = pb.weightKg.truncatingRemainder(dividingBy: 1) == 0
             ? "\(Int(pb.weightKg))"
@@ -49,29 +47,29 @@ final class ExerciseDetailViewModel {
         personalBest != nil
     }
     
-    func loadSamplePersonalBest() {
-        let name = exercise.name.lowercased()
-        if name.contains("hip thrust") {
-            personalBest = ExercisePersonalBest(weightKg: 90, reps: 10, achievedAt: Date())
-        } else if name.contains("squat") {
-            personalBest = ExercisePersonalBest(weightKg: 24, reps: 12, achievedAt: Date())
-        } else if name.contains("deadlift") {
-            personalBest = ExercisePersonalBest(weightKg: 65, reps: 12, achievedAt: Date())
-        } else {
-            personalBest = ExercisePersonalBest(weightKg: 12, reps: 8, achievedAt: Date())
+    func refreshDetail() async {
+        isLoading = true
+        defer { isLoading = false }
+        do {
+            let detail = try await ExerciseService.shared.fetchDetails(id: exercise.id)
+            exercise = detail.exercise
+            personalBest = detail.personalBest
+            records = detail.prHistory
+        } catch {
+            if !Task.isCancelled { errorMessage = error.localizedDescription }
         }
     }
-    
-    @MainActor
-    func refreshDetail() async {
-        // Placeholder ready to swap with GET /exercises/:id and GET /exercises/:id/personal-best endpoints
-    }
-    
-    @MainActor
+
     func toggleFavorite() async {
-        let currentStatus = exercise.isFavorite ?? false
-        exercise.isFavorite = !currentStatus
-        
-        // Placeholder ready to swap with POST / DELETE /exercises/:id/favorite endpoint
+        guard !isChangingFavorite, !isLoading else { return }
+        isChangingFavorite = true
+        defer { isChangingFavorite = false }
+        do {
+            let newStatus = !isFavorite
+            try await ExerciseService.shared.setFavorite(newStatus, exerciseID: exercise.id)
+            exercise.isFavorite = newStatus
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 }

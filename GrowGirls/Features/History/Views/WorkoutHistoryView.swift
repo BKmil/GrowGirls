@@ -12,7 +12,12 @@ struct WorkoutHistoryView: View {
             VStack(spacing: 16) {
                 headerView
                 
-                if viewModel.entries.isEmpty {
+                if viewModel.isLoading {
+                    ProgressView("Loading history…")
+                } else if let error = viewModel.errorMessage {
+                    Text(error).foregroundStyle(.secondary)
+                    Button("Try again") { Task { await viewModel.loadHistory() } }
+                } else if viewModel.entries.isEmpty {
                     emptyStateView
                 } else {
                     ScrollView(showsIndicators: false) {

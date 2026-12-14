@@ -3,45 +3,48 @@ import SwiftUI
 struct RootTabView: View {
     @State private var selectedTab: TabItem = .home
     @State private var isWorkoutActive: Bool = false
+    @State private var workoutPlan: WorkoutPlan?
     
     var body: some View {
-        ZStack(alignment: .bottom) {
-
-            Group {
-                switch selectedTab {
-                case .home:
-                    NavigationStack {
-                        HomeView(onStartWorkout: { isWorkoutActive = true })
-                    }
-                case .plans:
-                    NavigationStack {
-                        PlansListView(onStartPlan: { _ in
-                            isWorkoutActive = true
-                        })
-                    }
-                case .calendar:
-                    NavigationStack {
-                        CalendarView()
-                    }
-                case .profile:
-                    NavigationStack {
-                        ProfileView()
+        Group {
+            switch selectedTab {
+            case .home:
+                NavigationStack {
+                    HomeView(onStartWorkout: startWorkout) {
+                        selectedTab = .profile
                     }
                 }
+            case .plans:
+                NavigationStack {
+                    PlansListView(onStartPlan: startWorkout)
+                }
+            case .calendar:
+                NavigationStack {
+                    CalendarView()
+                }
+            case .profile:
+                NavigationStack {
+                    ProfileView()
+                }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .safeAreaInset(edge: .bottom) {
-                Color.clear.frame(height: 75)
-            }
-            
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             CustomTabBar(selectedTab: $selectedTab) {
-                isWorkoutActive = true
+                startWorkout(nil)
             }
+            // Reserve room for the center button, which rises above the bar.
+            .padding(.top, 22)
         }
         .ignoresSafeArea(.keyboard, edges: .bottom)
         .ignoresSafeArea(edges: .bottom)
         .fullScreenCover(isPresented: $isWorkoutActive) {
-            ActiveWorkoutView()
+            ActiveWorkoutView(plan: workoutPlan)
         }
+    }
+
+    private func startWorkout(_ plan: WorkoutPlan?) {
+        workoutPlan = plan
+        isWorkoutActive = true
     }
 }

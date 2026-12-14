@@ -1,10 +1,17 @@
 import SwiftUI
 
 struct CreateRoutineView: View {
-    @State private var viewModel = RoutineBuilderViewModel()
+    @State private var viewModel: RoutineBuilderViewModel
     @Environment(\.dismiss) private var dismiss
     
-    var onSaveRoutine: (WorkoutPlan) -> Void
+    let makeActive: Bool
+    let onSaveRoutine: () -> Void
+
+    init(editingPlan: WorkoutPlan? = nil, makeActive: Bool = false, onSaveRoutine: @escaping () -> Void) {
+        _viewModel = State(initialValue: RoutineBuilderViewModel(editingPlan: editingPlan))
+        self.makeActive = makeActive
+        self.onSaveRoutine = onSaveRoutine
+    }
     
     private let firstMuscleRow: [BuilderMuscleGroup] = [.glutes, .legs, .hamstrings, .core]
     private let secondMuscleRow: [BuilderMuscleGroup] = [.chest, .back, .shoulders, .arms]
@@ -19,6 +26,24 @@ struct CreateRoutineView: View {
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 20) {
                         planNameCard
+                        Picker("Workout type", selection: $viewModel.selectedType) {
+                            ForEach(WorkoutTypeTag.allCases) { type in
+                                Text(type.rawValue).tag(type)
+                            }
+                        }
+                        if !viewModel.plannedExercises.isEmpty {
+                            selectedExercisesSection
+                        }
+                        if let error = viewModel.errorMessage {
+                            Text(error).foregroundStyle(.red)
+                            Button("Reload exercises") {
+                                Task { await viewModel.loadExerciseCatalog() }
+                            }
+                            .disabled(viewModel.isLoading)
+                        }
+                        if viewModel.isLoading {
+                            ProgressView("Loading exercises")
+                        }
                         muscleGroupSelectorSection
                         exercisesListSection
                     }
@@ -30,6 +55,7 @@ struct CreateRoutineView: View {
             }
         }
         .navigationBarHidden(true)
+        .interactiveDismissDisabled(viewModel.isSaving)
         .task {
             await viewModel.loadExerciseCatalog()
         }
@@ -48,8 +74,9 @@ struct CreateRoutineView: View {
                     .clipShape(Circle())
                     .shadow(color: .black.opacity(0.04), radius: 4, y: 2)
             }
+            .disabled(viewModel.isSaving)
             
-            Text("Build a plan")
+            Text(viewModel.isEditingMode ? "Edit plan" : "Build a plan")
                 .font(.title2.bold())
                 .foregroundColor(.primary)
                 .padding(.leading, 8)
@@ -58,8 +85,8 @@ struct CreateRoutineView: View {
             
             Button {
                 Task {
-                    let savedPlan = await viewModel.savePlan()
-                    onSaveRoutine(savedPlan)
+                    guard await viewModel.savePlan(makeActive: makeActive) else { return }
+                    onSaveRoutine()
                     dismiss()
                 }
             } label: {
@@ -67,7 +94,7 @@ struct CreateRoutineView: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundColor(viewModel.isFormValid ? Color.brandPink : Color.brandPink.opacity(0.4))
             }
-            .disabled(!viewModel.isFormValid)
+            .disabled(!viewModel.isFormValid || viewModel.isSaving)
         }
         .padding(.horizontal, 20)
         .padding(.top, 8)
@@ -88,6 +115,48 @@ struct CreateRoutineView: View {
             .shadow(color: .black.opacity(0.02), radius: 6, y: 2)
     }
     
+    private var selectedExercisesSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Selected exercises").font(.headline)
+            ForEach(Array(viewModel.plannedExercises.enumerated()), id: \.element.id) { index, exercise in
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(exercise.exercise.name).font(.subheadline.bold())
+                    HStack {
+                        Button { viewModel.decrementSets(for: exercise.id) } label: {
+                            Image(systemName: "minus.circle")
+                        }
+                        .accessibilityLabel("Remove a set")
+                        .disabled(exercise.sets <= 1)
+                        Text("\(exercise.sets) sets")
+                        Button { viewModel.incrementSets(for: exercise.id) } label: {
+                            Image(systemName: "plus.circle")
+                        }
+                        .accessibilityLabel("Add a set")
+                        .disabled(exercise.sets >= 20)
+                        Spacer()
+                        Button {
+                            viewModel.moveExercises(from: IndexSet(integer: index), to: index - 1)
+                        } label: { Image(systemName: "arrow.up") }
+                        .accessibilityLabel("Move up")
+                        .disabled(index == 0)
+                        Button {
+                            viewModel.moveExercises(from: IndexSet(integer: index), to: index + 2)
+                        } label: { Image(systemName: "arrow.down") }
+                        .accessibilityLabel("Move down")
+                        .disabled(index + 1 == viewModel.plannedExercises.count)
+                        Button(role: .destructive) {
+                            viewModel.removeExercise(id: exercise.id)
+                        } label: { Image(systemName: "trash") }
+                        .accessibilityLabel("Remove exercise")
+                    }
+                    .buttonStyle(.borderless)
+                }
+                .padding()
+                .background(.white, in: RoundedRectangle(cornerRadius: 16))
+            }
+        }
+    }
+
     private var muscleGroupSelectorSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Muscle group")
@@ -185,7 +254,7 @@ struct CreateRoutineView: View {
     
     private func exerciseThumbnailView(for exercise: Exercise) -> some View {
         Group {
-            if let urlString = exercise.mediaUrl, let url = URL(string: urlString) {
+            if let url = exercise.resolvedMediaURL, exercise.mediaType != "video" {
                 AsyncImage(url: url) { image in
                     image
                         .resizable()

@@ -27,12 +27,14 @@ final class RoutineBuilderViewModel {
     
     var availableExercises: [Exercise] = []
     var plannedExercises: [PlannedExercise] = []
-    var isSaving: Bool = false
+    var isSaving = false
+    var isLoading = false
+    var errorMessage: String?
+    private var originalPlan: WorkoutPlan?
     
     init(editingPlan: WorkoutPlan? = nil) {
-        loadSampleExerciseCatalog()
-        
         if let plan = editingPlan {
+            originalPlan = plan
             editingPlanId = plan.id
             routineName = plan.name
             selectedType = plan.workoutType
@@ -46,7 +48,8 @@ final class RoutineBuilderViewModel {
     }
     
     var isFormValid: Bool {
-        !routineName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !plannedExercises.isEmpty
+        let name = routineName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (1...100).contains(name.count) && !plannedExercises.isEmpty
     }
     
     var totalSetsCount: Int {
@@ -63,6 +66,9 @@ final class RoutineBuilderViewModel {
             let group = exercise.muscleGroup.lowercased()
             if target == "hamstrings" {
                 return group.contains("hamstring") || exercise.name.lowercased().contains("romanian")
+            }
+            if target == "arms" {
+                return ["arms", "biceps", "triceps"].contains(group)
             }
             return group == target
         }
@@ -115,7 +121,7 @@ final class RoutineBuilderViewModel {
     
     func incrementSets(for plannedId: String) {
         guard let index = plannedExercises.firstIndex(where: { $0.id == plannedId }),
-              plannedExercises[index].sets < 12 else { return }
+              plannedExercises[index].sets < 20 else { return }
         plannedExercises[index].sets += 1
     }
     
@@ -131,7 +137,7 @@ final class RoutineBuilderViewModel {
         return WorkoutPlan(
             id: editingPlanId ?? "plan_\(UUID().uuidString.prefix(8))",
             name: routineName.trimmingCharacters(in: .whitespacesAndNewlines),
-            description: nil,
+            description: originalPlan?.description,
             workoutType: selectedType,
             daysPerWeek: daysPerWeek,
             estimatedMinutes: estimatedDurationMinutes,
@@ -141,132 +147,33 @@ final class RoutineBuilderViewModel {
         )
     }
     
-    func loadSampleExerciseCatalog() {
-        availableExercises = [
-            Exercise(
-                id: "ex_1",
-                name: "Hip Thrust",
-                muscleGroup: "glutes",
-                instructions: "1. Rest upper back against bench.\n2. Drive through heels and squeeze glutes at the top.",
-                mediaUrl: nil,
-                mediaType: "photo",
-                isFavorite: true
-            ),
-            Exercise(
-                id: "ex_2",
-                name: "Goblet Squat",
-                muscleGroup: "glutes",
-                instructions: "1. Hold dumbbell close to chest.\n2. Lower hips between knees with upright torso.",
-                mediaUrl: nil,
-                mediaType: "photo",
-                isFavorite: false
-            ),
-            Exercise(
-                id: "ex_3",
-                name: "Romanian Deadlift",
-                muscleGroup: "glutes",
-                instructions: "1. Hinge at the hips with soft knees.\n2. Keep bar close to shins.",
-                mediaUrl: nil,
-                mediaType: "photo",
-                isFavorite: true
-            ),
-            Exercise(
-                id: "ex_4",
-                name: "Bulgarian Split Squat",
-                muscleGroup: "legs",
-                instructions: "1. Place rear foot on bench.\n2. Lower hips vertically.",
-                mediaUrl: nil,
-                mediaType: "video",
-                isFavorite: false
-            ),
-            Exercise(
-                id: "ex_5",
-                name: "Leg Press",
-                muscleGroup: "legs",
-                instructions: "1. Place feet shoulder-width on sled.\n2. Press smoothly without locking knees.",
-                mediaUrl: nil,
-                mediaType: "photo",
-                isFavorite: false
-            ),
-            Exercise(
-                id: "ex_6",
-                name: "Seated Leg Curl",
-                muscleGroup: "hamstrings",
-                instructions: "1. Align knee joint with machine pivot.\n2. Curl pad smoothly toward glutes.",
-                mediaUrl: nil,
-                mediaType: "photo",
-                isFavorite: false
-            ),
-            Exercise(
-                id: "ex_7",
-                name: "Dead Bug",
-                muscleGroup: "core",
-                instructions: "1. Press lower back into floor.\n2. Extend opposite arm and leg slowly.",
-                mediaUrl: nil,
-                mediaType: "photo",
-                isFavorite: true
-            ),
-            Exercise(
-                id: "ex_8",
-                name: "Plank Hold",
-                muscleGroup: "core",
-                instructions: "1. Keep elbows under shoulders and core braced.",
-                mediaUrl: nil,
-                mediaType: "photo",
-                isFavorite: false
-            ),
-            Exercise(
-                id: "ex_9",
-                name: "Incline Dumbbell Press",
-                muscleGroup: "chest",
-                instructions: "1. Set bench to 30 degrees.\n2. Press dumbbells up and slightly inward.",
-                mediaUrl: nil,
-                mediaType: "photo",
-                isFavorite: false
-            ),
-            Exercise(
-                id: "ex_10",
-                name: "Cable Row",
-                muscleGroup: "back",
-                instructions: "1. Pull handle toward lower ribs and squeeze shoulder blades.",
-                mediaUrl: nil,
-                mediaType: "photo",
-                isFavorite: false
-            ),
-            Exercise(
-                id: "ex_11",
-                name: "Shoulder Press",
-                muscleGroup: "shoulders",
-                instructions: "1. Press overhead while keeping ribs stacked above hips.",
-                mediaUrl: nil,
-                mediaType: "photo",
-                isFavorite: false
-            ),
-            Exercise(
-                id: "ex_12",
-                name: "Tricep Rope Pushdown",
-                muscleGroup: "arms",
-                instructions: "1. Keep elbows pinned by sides.\n2. Extend forearms fully downward.",
-                mediaUrl: nil,
-                mediaType: "photo",
-                isFavorite: false
-            )
-        ]
-    }
-    
-    @MainActor
     func loadExerciseCatalog() async {
-        // Placeholder ready to swap with GET /exercises endpoint
-    }
-    
-    @MainActor
-    func savePlan() async -> WorkoutPlan {
-        let plan = buildWorkoutPlan()
-        if isEditingMode {
-            // Placeholder ready to swap with PUT /plans/:id endpoint
-        } else {
-            // Placeholder ready to swap with POST /plans endpoint
+        guard !isLoading else { return }
+        isLoading = true
+        errorMessage = nil
+        defer { isLoading = false }
+        do {
+            availableExercises = try await WorkoutPlansAPI.shared.loadExercises()
+        } catch {
+            if !Task.isCancelled {
+                errorMessage = error.localizedDescription
+            }
         }
-        return plan
+    }
+
+    func savePlan(makeActive: Bool) async -> Bool {
+        guard isFormValid, !isSaving else { return false }
+        isSaving = true
+        errorMessage = nil
+        defer { isSaving = false }
+
+        let plan = buildWorkoutPlan(isActive: originalPlan?.isActive ?? makeActive)
+        do {
+            _ = try await WorkoutPlansAPI.shared.savePlan(plan, editing: isEditingMode)
+            return true
+        } catch {
+            errorMessage = error.localizedDescription
+            return false
+        }
     }
 }

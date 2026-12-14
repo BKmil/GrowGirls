@@ -43,12 +43,28 @@ struct CreateExerciseView: View {
         .task {
             await viewModel.loadMuscleGroups()
         }
-        .onChange(of: selectedPhotoItem) {
-            Task {
-                if let item = selectedPhotoItem,
-                   let data = try? await item.loadTransferable(type: Data.self) {
-                    viewModel.selectedMediaData = data
+        .task(id: selectedPhotoItem) {
+            guard let item = selectedPhotoItem else { return }
+            viewModel.clearSelectedMedia()
+            do {
+                let accepted = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/gif",
+                                "video/mp4", "video/quicktime", "video/webm"]
+                guard let mime = item.supportedContentTypes.compactMap(\.preferredMIMEType)
+                    .first(where: { accepted.contains($0) }),
+                    let data = try await item.loadTransferable(type: Data.self) else {
+                    if !Task.isCancelled { viewModel.errorMessage = "Choose a supported photo or video." }
+                    return
                 }
+                guard !Task.isCancelled else { return }
+                guard data.count <= 25 * 1024 * 1024 else {
+                    viewModel.errorMessage = "Choose a file smaller than 25 MB."
+                    return
+                }
+                viewModel.selectedMediaData = data
+                viewModel.mediaContentType = mime
+                viewModel.errorMessage = nil
+            } catch {
+                if !Task.isCancelled { viewModel.errorMessage = error.localizedDescription }
             }
         }
     }
@@ -145,6 +161,10 @@ struct CreateExerciseView: View {
                     
                     Button {
                         withAnimation(.easeInOut(duration: 0.15)) {
+                            if viewModel.selectedMediaType != type {
+                                selectedPhotoItem = nil
+                                viewModel.clearSelectedMedia()
+                            }
                             viewModel.selectedMediaType = type
                         }
                     } label: {
