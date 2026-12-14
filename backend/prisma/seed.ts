@@ -30,6 +30,50 @@ const exercises = [
   { name: "Kettlebell Swing", muscleGroup: "full_body", instructions: "Hinge at the hips and swing the kettlebell back, then snap your hips forward to swing it to chest height. Power comes from the hips, not the arms." },
 ];
 
+const templates = [
+  {
+    name: "Hourglass Glute Builder",
+    description: "4-week progressive glute & hamstring specialization.",
+    workoutType: "strength",
+    daysPerWeek: 3,
+    estimatedMinutes: 50,
+    exercises: [
+      { name: "Hip Thrust", sets: 4, reps: "10-12", restSeconds: 90 },
+      { name: "Romanian Deadlift", sets: 3, reps: "12", restSeconds: 90 },
+      { name: "Glute Bridge", sets: 3, reps: "15", restSeconds: 60 },
+      { name: "Lunge", sets: 3, reps: "12 / leg", restSeconds: 60 },
+    ],
+  },
+  {
+    name: "Full Body Sculpt",
+    description: "Balanced full-body strength and metabolic conditioning.",
+    workoutType: "hybrid",
+    daysPerWeek: 3,
+    estimatedMinutes: 45,
+    exercises: [
+      { name: "Back Squat", sets: 4, reps: "10", restSeconds: 90 },
+      { name: "Push-Up", sets: 3, reps: "12-15", restSeconds: 60 },
+      { name: "Bent-Over Row", sets: 3, reps: "12", restSeconds: 60 },
+      { name: "Kettlebell Swing", sets: 3, reps: "20", restSeconds: 60 },
+      { name: "Plank", sets: 3, reps: "60 sec", restSeconds: 45 },
+    ],
+  },
+  {
+    name: "Upper Body Glow",
+    description: "Sculpting session for back, shoulders, and arms.",
+    workoutType: "strength",
+    daysPerWeek: 2,
+    estimatedMinutes: 40,
+    exercises: [
+      { name: "Lat Pulldown", sets: 4, reps: "12", restSeconds: 60 },
+      { name: "Overhead Press", sets: 3, reps: "8-10", restSeconds: 75 },
+      { name: "Lateral Raise", sets: 3, reps: "15", restSeconds: 45 },
+      { name: "Dumbbell Curl", sets: 3, reps: "12", restSeconds: 45 },
+      { name: "Triceps Pushdown", sets: 3, reps: "15", restSeconds: 45 },
+    ],
+  },
+];
+
 async function main() {
   let created = 0;
   for (const e of exercises) {
@@ -41,7 +85,45 @@ async function main() {
       created++;
     }
   }
-  console.log(`Seed done. Added ${created} exercises.`);
+
+  let createdPlans = 0;
+  for (const t of templates) {
+    const existing = await prisma.workoutPlan.findFirst({
+      where: { name: t.name, userId: null },
+    });
+    if (existing) continue;
+
+    const matched = await prisma.exercise.findMany({
+      where: { name: { in: t.exercises.map((e) => e.name) }, createdById: null },
+      select: { id: true, name: true },
+    });
+    const byName = new Map(matched.map((e) => [e.name, e.id]));
+
+    const items = t.exercises
+      .map((e, index) => {
+        const exerciseId = byName.get(e.name);
+        return exerciseId
+          ? { exerciseId, order: index, sets: e.sets, reps: e.reps, restSeconds: e.restSeconds }
+          : null;
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null);
+
+    await prisma.workoutPlan.create({
+      data: {
+        userId: null,
+        name: t.name,
+        description: t.description,
+        workoutType: t.workoutType,
+        daysPerWeek: t.daysPerWeek,
+        estimatedMinutes: t.estimatedMinutes,
+        isActive: false,
+        exercises: { create: items },
+      },
+    });
+    createdPlans++;
+  }
+
+  console.log(`Seed done. Added ${created} exercises and ${createdPlans} templates.`);
 }
 
 main()
