@@ -2,12 +2,10 @@ import Combine
 import SwiftUI
 import UIKit
 
-/// The two modes available on the timer screen.
 enum TimerMode: CaseIterable, Identifiable {
     case stopwatch
     case restTimer
 
-    // SwiftUI uses this value to identify each mode inside ForEach.
     var id: Self { self }
 
     var title: String {
@@ -20,49 +18,22 @@ enum TimerMode: CaseIterable, Identifiable {
     }
 }
 
-/*
- TimerView is organized in this reading order:
-
- 1. State          - values remembered by the screen
- 2. Screen layout  - the main view hierarchy
- 3. Timer actions  - what buttons and timer ticks do
- 4. Display values - text calculated from the state
- 5. UI sections    - detailed appearance of each section
- */
 struct TimerView: View {
-    // MARK: - 1. State
-
-    // dismiss() closes the full-screen timer.
     @Environment(\.dismiss) private var dismiss
-
-    // scenePhase tells us when the app returns from the background.
     @Environment(\.scenePhase) private var scenePhase
-
-    // This reads the default chosen on the Settings screen from UserDefaults.
     @AppStorage("defaultRestDuration") private var defaultRestDuration = 90
 
-    // @State values are remembered while this screen is open.
-    // Changing one of them causes SwiftUI to redraw the affected interface.
     @State private var selectedMode: TimerMode = .stopwatch
     @State private var timeInSeconds = 0
-
-    // This is the temporary preset used during the current timer session.
-    // Changing it here does not overwrite the default saved in Settings.
     @State private var selectedRestDuration = 90
     @State private var isRunning = false
     @State private var hasFinished = false
 
-    // These dates let us calculate the correct time after the app was in the background.
     @State private var stopwatchStartDate: Date?
     @State private var restEndDate: Date?
 
-    // Notification details live in a separate file to keep this screen readable.
     private let notificationManager = RestTimerNotificationManager.shared
-
-    // All preset durations use seconds as their common unit.
     private let restPresets = [30, 60, 90, 120]
-
-    // MARK: - 2. Screen layout
 
     var body: some View {
         ZStack {
@@ -72,30 +43,29 @@ struct TimerView: View {
                 header
                 modeSelector
 
-                // Countdown presets are hidden in Stopwatch mode.
                 if selectedMode == .restTimer {
                     restPresetButtons
                         .transition(.opacity.combined(with: .move(edge: .top)))
                 }
 
-                timerReadout
-                controlButtons
                 Spacer()
+
+                timerCenterpiece
+
+                Spacer()
+
+                controlButtons
             }
+            .padding(.bottom, 36)
         }
-        // Every time a new timer screen opens, begin with the saved default.
         .onAppear {
             loadDefaultRestDuration()
         }
-        // Timers may stop receiving ticks while iOS keeps the app in the background.
-        // When the app becomes active, calculate the correct time from the saved date.
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .active {
                 refreshTimerAfterReturningToApp()
             }
         }
-        // The publisher sends one signal every second.
-        // handleTimerTick() ignores the signal while the timer is paused.
         .onReceive(
             Timer.publish(every: 1, on: .main, in: .common).autoconnect()
         ) { _ in
@@ -103,22 +73,18 @@ struct TimerView: View {
         }
     }
 
-    // MARK: - 3. Timer actions
+    // MARK: - Actions
 
-    /// Loads the preference saved by Settings into this timer session.
     private func loadDefaultRestDuration() {
         selectedRestDuration = defaultRestDuration
     }
 
-    /// Changes between Stopwatch and Rest Timer, then resets the clock.
     private func selectMode(_ newMode: TimerMode) {
         guard selectedMode != newMode else { return }
-
         selectedMode = newMode
         resetTimer()
     }
 
-    /// Selects a Rest Timer preset and immediately displays its duration.
     private func selectRestDuration(_ duration: Int) {
         notificationManager.cancelNotification()
         isRunning = false
@@ -128,14 +94,12 @@ struct TimerView: View {
         timeInSeconds = duration
     }
 
-    /// Starts a stopped timer or pauses a running timer.
     private func startOrPauseTimer() {
         if isRunning {
             pauseTimer()
             return
         }
 
-        // Starting a completed countdown should begin again from its preset.
         if selectedMode == .restTimer && timeInSeconds == 0 {
             timeInSeconds = selectedRestDuration
         }
@@ -150,53 +114,38 @@ struct TimerView: View {
         }
     }
 
-    /// Starts the stopwatch from its currently displayed time.
     private func startStopwatch() {
         stopwatchStartDate = Date().addingTimeInterval(-Double(timeInSeconds))
     }
 
-    /// Starts the countdown and schedules its completion notification.
     private func startRestTimer() {
         let endDate = Date().addingTimeInterval(Double(timeInSeconds))
-
         restEndDate = endDate
         notificationManager.scheduleNotification(at: endDate)
     }
 
-    /// Pauses either timer and remembers the time currently displayed.
     private func pauseTimer() {
         updateDisplayedTime()
-
         isRunning = false
         stopwatchStartDate = nil
         restEndDate = nil
         notificationManager.cancelNotification()
     }
 
-    /// Stops the timer and restores the starting value for the selected mode.
     private func resetTimer() {
         notificationManager.cancelNotification()
         isRunning = false
         hasFinished = false
         stopwatchStartDate = nil
         restEndDate = nil
-
-        if selectedMode == .stopwatch {
-            timeInSeconds = 0
-        } else {
-            timeInSeconds = selectedRestDuration
-        }
+        timeInSeconds = selectedMode == .stopwatch ? 0 : selectedRestDuration
     }
 
-    /// Moves the active timer forward by one second.
     private func handleTimerTick() {
-        // The publisher also sends signals while paused, so exit unless running.
         guard isRunning else { return }
-
         updateDisplayedTime()
     }
 
-    /// Calculates the current display from the timer's start or end date.
     private func updateDisplayedTime() {
         if selectedMode == .stopwatch {
             updateStopwatchTime()
@@ -205,17 +154,13 @@ struct TimerView: View {
         }
     }
 
-    /// Calculates how much time has passed since the stopwatch started.
     private func updateStopwatchTime() {
         guard let stopwatchStartDate else { return }
-
         timeInSeconds = Int(Date().timeIntervalSince(stopwatchStartDate))
     }
 
-    /// Calculates how much time remains before the rest period ends.
     private func updateRestTimerTime() {
         guard let restEndDate else { return }
-
         let remainingTime = restEndDate.timeIntervalSinceNow
         timeInSeconds = max(0, Int(ceil(remainingTime)))
 
@@ -224,7 +169,6 @@ struct TimerView: View {
         }
     }
 
-    /// Finishes the countdown and gives feedback when the app is visible.
     private func finishRestTimer() {
         isRunning = false
         hasFinished = true
@@ -237,57 +181,51 @@ struct TimerView: View {
         }
     }
 
-    /// Corrects the display after iOS brings the app back from the background.
     private func refreshTimerAfterReturningToApp() {
         guard isRunning else { return }
         updateDisplayedTime()
     }
 
-    // MARK: - 4. Display values
+    // MARK: - Display Values
 
-    /// Converts an integer such as 90 into the text "01:30".
     private var formattedTime: String {
         let minutes = timeInSeconds / 60
         let seconds = timeInSeconds % 60
-
         return String(format: "%02d:%02d", minutes, seconds)
     }
 
-    /// Text shown directly below the digital clock.
+    private var ringProgress: Double {
+        if selectedMode == .restTimer {
+            guard selectedRestDuration > 0 else { return 0 }
+            return Double(timeInSeconds) / Double(selectedRestDuration)
+        } else {
+            return Double(timeInSeconds % 60) / 60.0
+        }
+    }
+
     private var statusText: String {
         if hasFinished {
             return "Rest complete"
         }
-
         if isRunning {
-            if selectedMode == .stopwatch {
-                return "Workout in progress"
-            } else {
-                return "Resting..."
-            }
+            return selectedMode == .stopwatch ? "Workout in progress" : "Resting..."
         }
-
         if timerHasStarted {
             return "Paused"
         }
-
         return "Ready when you are"
     }
 
-    /// Text shown inside the large pink control button.
     private var mainButtonTitle: String {
-        if isRunning {
-            return "Pause"
-        }
-
-        if timerHasStarted {
-            return "Resume"
-        }
-
+        if isRunning { return "Pause" }
+        if timerHasStarted { return "Resume" }
         return "Start"
     }
 
-    /// Helps distinguish a new timer from one that has been paused.
+    private var mainButtonIcon: String {
+        isRunning ? "pause.fill" : "play.fill"
+    }
+
     private var timerHasStarted: Bool {
         if selectedMode == .stopwatch {
             return timeInSeconds > 0
@@ -296,54 +234,49 @@ struct TimerView: View {
         }
     }
 
-    /// Converts preset seconds into short labels used by the buttons.
     private func presetLabel(for duration: Int) -> String {
         switch duration {
-        case 30:
-            return "30s"
-        case 60:
-            return "1 min"
-        case 90:
-            return "1.5 min"
-        case 120:
-            return "2 min"
-        default:
-            return "\(duration)s"
+        case 30: return "30s"
+        case 60: return "1 min"
+        case 90: return "1.5 min"
+        case 120: return "2 min"
+        default: return "\(duration)s"
         }
     }
 
-    // MARK: - 5. UI sections
+    // MARK: - UI Sections
 
-    /// Back button and screen title.
     private var header: some View {
-        HStack(spacing: 12) {
+        HStack {
             Button {
                 dismiss()
             } label: {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(.primary)
-                    .frame(width: 36, height: 36)
+                    .frame(width: 40, height: 40)
                     .background(Color.white)
                     .clipShape(Circle())
-                    .overlay {
-                        Circle()
-                            .stroke(Color.brandPink.opacity(0.12), lineWidth: 1)
-                    }
+                    .shadow(color: .black.opacity(0.04), radius: 4, y: 2)
             }
             .accessibilityLabel("Close timer")
 
+            Spacer()
+
             Text("Timer")
-                .font(.headline)
+                .font(.headline.bold())
+                .foregroundStyle(.primary)
 
             Spacer()
+
+            Color.clear
+                .frame(width: 40, height: 40)
         }
         .padding(.horizontal, 20)
         .padding(.top, 12)
-        .padding(.bottom, 24)
+        .padding(.bottom, 16)
     }
 
-    /// Buttons for choosing Stopwatch or Rest Timer.
     private var modeSelector: some View {
         HStack(spacing: 6) {
             ForEach(TimerMode.allCases) { availableMode in
@@ -355,26 +288,26 @@ struct TimerView: View {
                     }
                 } label: {
                     Text(availableMode.title)
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(isSelected ? Color.white : Color.secondary)
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, 18)
                         .frame(height: 36)
-                        .background(isSelected ? Color.brandPink : Color.white)
+                        .background(isSelected ? Color.brandPink : Color.clear)
                         .clipShape(Capsule())
-                        .overlay {
-                            Capsule()
-                                .stroke(Color.brandPink.opacity(0.16), lineWidth: 1)
-                        }
                 }
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
         .padding(4)
-        .background(Color.brandPink.opacity(0.06))
+        .background(Color.white)
         .clipShape(Capsule())
+        .overlay {
+            Capsule()
+                .stroke(Color.brandPink.opacity(0.14), lineWidth: 1)
+        }
+        .shadow(color: .black.opacity(0.03), radius: 6, y: 2)
     }
 
-    /// Quick duration buttons displayed only in Rest Timer mode.
     private var restPresetButtons: some View {
         HStack(spacing: 8) {
             ForEach(restPresets, id: \.self) { duration in
@@ -386,60 +319,89 @@ struct TimerView: View {
                     }
                 } label: {
                     Text(presetLabel(for: duration))
-                        .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
+                        .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
                         .foregroundStyle(isSelected ? Color.white : Color.secondary)
-                        .padding(.horizontal, 13)
+                        .padding(.horizontal, 14)
                         .frame(height: 34)
                         .background(isSelected ? Color.brandPink : Color.white)
                         .clipShape(Capsule())
                         .overlay {
                             Capsule()
-                                .stroke(Color.brandPink.opacity(0.14), lineWidth: 1)
+                                .stroke(Color.brandPink.opacity(isSelected ? 0 : 0.14), lineWidth: 1)
                         }
                 }
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
-        .padding(.top, 18)
+        .padding(.top, 16)
     }
 
-    /// Large clock and short status message.
-    private var timerReadout: some View {
-        VStack(spacing: 10) {
-            Text(formattedTime)
-                .font(.system(size: 58, weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .contentTransition(.numericText())
-                .foregroundStyle(Color.primary)
-                .accessibilityLabel("Timer")
-                .accessibilityValue(formattedTime)
+    private var timerCenterpiece: some View {
+        ZStack {
+            Circle()
+                .fill(Color.white)
+                .frame(width: 264, height: 264)
+                .shadow(color: Color.brandPink.opacity(0.08), radius: 24, y: 10)
 
-            Text(statusText)
-                .font(.system(size: 12, weight: .regular))
-                .foregroundStyle(Color.secondary)
-                .animation(.easeInOut(duration: 0.2), value: statusText)
+            Circle()
+                .stroke(Color.planSoftPink, lineWidth: 10)
+                .frame(width: 236, height: 236)
+
+            Circle()
+                .trim(from: 0, to: ringProgress)
+                .stroke(
+                    Color.brandPink,
+                    style: StrokeStyle(lineWidth: 10, lineCap: .round)
+                )
+                .rotationEffect(.degrees(-90))
+                .frame(width: 236, height: 236)
+                .animation(.easeInOut(duration: 0.35), value: ringProgress)
+
+            VStack(spacing: 8) {
+                Text(selectedMode == .stopwatch ? "ELAPSED" : "REST LEFT")
+                    .font(.system(size: 10, weight: .bold))
+                    .tracking(1.1)
+                    .foregroundStyle(Color.brandPink)
+
+                Text(formattedTime)
+                    .font(.system(size: 52, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                    .foregroundStyle(Color.primary)
+                    .accessibilityLabel("Timer")
+                    .accessibilityValue(formattedTime)
+
+                Text(statusText)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(hasFinished ? Color.positiveMint : Color.secondary)
+                    .animation(.easeInOut(duration: 0.2), value: statusText)
+            }
         }
-        .padding(.top, selectedMode == .restTimer ? 42 : 58)
+        .frame(maxWidth: .infinity)
     }
 
-    /// Reset button and the main Start/Pause/Resume button.
     private var controlButtons: some View {
-        HStack(spacing: 18) {
+        HStack(spacing: 22) {
             Button {
                 withAnimation(.easeInOut(duration: 0.15)) {
                     resetTimer()
                 }
             } label: {
-                Text("Reset")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(Color.primary)
-                    .frame(width: 58, height: 58)
-                    .background(Color.white)
-                    .clipShape(Circle())
-                    .overlay {
-                        Circle()
-                            .stroke(Color.brandPink.opacity(0.14), lineWidth: 1)
-                    }
+                VStack(spacing: 4) {
+                    Image(systemName: "arrow.counterclockwise")
+                        .font(.system(size: 15, weight: .semibold))
+                    Text("Reset")
+                        .font(.system(size: 11, weight: .medium))
+                }
+                .foregroundStyle(Color.primary)
+                .frame(width: 66, height: 66)
+                .background(Color.white)
+                .clipShape(Circle())
+                .overlay {
+                    Circle()
+                        .stroke(Color.brandPink.opacity(0.14), lineWidth: 1)
+                }
+                .shadow(color: .black.opacity(0.03), radius: 6, y: 2)
             }
 
             Button {
@@ -447,16 +409,19 @@ struct TimerView: View {
                     startOrPauseTimer()
                 }
             } label: {
-                Text(mainButtonTitle)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Color.white)
-                    .frame(width: 76, height: 76)
-                    .background(Color.brandPink)
-                    .clipShape(Circle())
-                    .shadow(color: Color.brandPink.opacity(0.28), radius: 12, y: 8)
+                VStack(spacing: 4) {
+                    Image(systemName: mainButtonIcon)
+                        .font(.system(size: 18, weight: .bold))
+                    Text(mainButtonTitle)
+                        .font(.system(size: 12, weight: .bold))
+                }
+                .foregroundStyle(Color.white)
+                .frame(width: 84, height: 84)
+                .background(Color.brandPink)
+                .clipShape(Circle())
+                .shadow(color: Color.brandPink.opacity(0.32), radius: 14, y: 8)
             }
         }
-        .padding(.top, 48)
     }
 }
 
