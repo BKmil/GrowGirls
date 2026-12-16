@@ -3,6 +3,7 @@ import SwiftUI
 struct CustomTabBar: View {
     @Binding var selectedTab: TabItem
     var onStartTapped: () -> Void
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     
     var body: some View {
         ZStack(alignment: .top) {
@@ -22,11 +23,13 @@ struct CustomTabBar: View {
                 tabButton(for: .calendar)
                 tabButton(for: .profile)
             }
+            .frame(maxWidth: .infinity)
             .padding(.horizontal, 8)
             .padding(.top, 10)
-            .padding(.bottom, 24)
+            .padding(.bottom, verticalSizeClass == .compact ? 10 : 22)
             .background(
                 Color.white
+                    .ignoresSafeArea(edges: .bottom)
                     .shadow(color: Color.black.opacity(0.05), radius: 10, x: 0, y: -4)
             )
             
@@ -49,6 +52,7 @@ struct CustomTabBar: View {
             }
             .offset(y: -22)
         }
+        .frame(maxWidth: .infinity)
     }
     
     @ViewBuilder

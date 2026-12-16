@@ -100,18 +100,6 @@ struct PlansListView: View {
     
     private var headerView: some View {
         HStack(spacing: 14) {
-            Button {
-                dismiss()
-            } label: {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundColor(.primary)
-                    .frame(width: 40, height: 40)
-                    .background(Color.white)
-                    .clipShape(Circle())
-                    .shadow(color: .black.opacity(0.04), radius: 4, y: 2)
-            }
-            
             Text("Workout plans")
                 .font(.title2.bold())
                 .foregroundColor(.primary)
@@ -330,22 +318,22 @@ struct PlanDetailView: View {
                         }
                     }
                     .padding(.horizontal, 20)
-                    .padding(.bottom, 16)
+                    .padding(.bottom, 175)
                 }
-
-                Button(action: onStartWorkout) {
-                    Text("Start this workout")
-                        .font(.headline)
-                        .foregroundColor(.white)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 16)
-                        .background(Color.brandPink)
-                        .clipShape(Capsule())
-                        .shadow(color: Color.brandPink.opacity(0.3), radius: 8, y: 4)
-                }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 12)
             }
+            
+            Button(action: onStartWorkout) {
+                Text("Start this workout")
+                    .font(.headline)
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 16)
+                    .background(Color.brandPink)
+                    .clipShape(Capsule())
+                    .shadow(color: Color.brandPink.opacity(0.3), radius: 8, y: 4)
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 96)
         }
         .navigationBarHidden(true)
     }

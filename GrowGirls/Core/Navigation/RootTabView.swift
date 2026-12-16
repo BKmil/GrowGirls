@@ -2,7 +2,6 @@ import SwiftUI
 
 struct RootTabView: View {
     @State private var selectedTab: TabItem = .home
-    @State private var isWorkoutActive: Bool = false
     @State private var workoutPlan: WorkoutPlan?
     
     var body: some View {
@@ -31,20 +30,17 @@ struct RootTabView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             CustomTabBar(selectedTab: $selectedTab) {
-                startWorkout(nil)
+                startWorkout(.emptyQuickWorkout)
             }
-            // Reserve room for the center button, which rises above the bar.
             .padding(.top, 22)
         }
         .ignoresSafeArea(.keyboard, edges: .bottom)
-        .ignoresSafeArea(edges: .bottom)
-        .fullScreenCover(isPresented: $isWorkoutActive) {
-            ActiveWorkoutView(plan: workoutPlan)
+        .fullScreenCover(item: $workoutPlan) { plan in
+            ActiveWorkoutView(plan: plan)
         }
     }
 
     private func startWorkout(_ plan: WorkoutPlan?) {
-        workoutPlan = plan
-        isWorkoutActive = true
+        workoutPlan = plan ?? .emptyQuickWorkout
     }
 }

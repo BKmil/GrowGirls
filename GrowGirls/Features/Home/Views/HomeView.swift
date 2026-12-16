@@ -258,8 +258,11 @@ struct WeeklyGoalRingCard: View {
                     .rotationEffect(.degrees(-90))
                 
                 Text(metric.displayValue)
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.system(size: 13, weight: .bold))
                     .foregroundColor(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.55)
+                    .padding(.horizontal, 8)
             }
             .frame(width: 68, height: 68)
             
