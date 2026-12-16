@@ -318,22 +318,22 @@ struct PlanDetailView: View {
                         }
                     }
                     .padding(.horizontal, 20)
-                    .padding(.bottom, 16)
+                    .padding(.bottom, 175)
                 }
-
-                Button(action: onStartWorkout) {
-                    Text("Start this workout")
-                        .font(.headline)
-                        .foregroundColor(.white)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 16)
-                        .background(Color.brandPink)
-                        .clipShape(Capsule())
-                        .shadow(color: Color.brandPink.opacity(0.3), radius: 8, y: 4)
-                }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 12)
             }
+            
+            Button(action: onStartWorkout) {
+                Text("Start this workout")
+                    .font(.headline)
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 16)
+                    .background(Color.brandPink)
+                    .clipShape(Capsule())
+                    .shadow(color: Color.brandPink.opacity(0.3), radius: 8, y: 4)
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 96)
         }
         .navigationBarHidden(true)
     }
