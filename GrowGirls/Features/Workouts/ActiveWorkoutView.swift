@@ -532,32 +532,37 @@ private struct WorkoutSessionView: View {
     }
 
     private func saveWorkout() async {
-        guard !isSaving else { return }
-        let logs = exercises.compactMap { exercise -> WorkoutSubmission.Exercise? in
-            let sets = exercise.sets.filter(\.done).compactMap(\.input)
-            return sets.isEmpty ? nil : .init(exerciseId: exercise.exercise.id, sets: sets)
-        }
-        guard !logs.isEmpty, logs.reduce(0, { $0 + $1.sets.count }) == completedSets else {
-            error = "Check the weight and repetitions in each completed set."
-            return
-        }
-        isSaving = true
-        defer { isSaving = false }
-        error = nil
-        do {
-            let duration = min(600, max(1, Int(ceil(Date().timeIntervalSince(startedAt) / 60))))
-            let submission = WorkoutSubmission(planId: plan.id, durationMinutes: duration, exercises: logs)
-            let body = try JSONEncoder().encode(submission)
-            _ = try await WorkoutPlansAPI.shared.request("workouts", method: "POST", body: body)
-            AppState.shared.workoutDidSave()
-            if UserDefaults.standard.bool(forKey: "appleHealthEnabled") {
-                await HealthKitManager().saveWorkout(from: startedAt, to: Date(), type: plan.workoutType)
-            }
-            dismiss()
-        } catch {
-            self.error = error.localizedDescription
-        }
+    guard !isSaving else { return }
+    let logs = exercises.compactMap { exercise -> WorkoutSubmission.Exercise? in
+        let sets = exercise.sets.filter(\.done).compactMap(\.input)
+        return sets.isEmpty ? nil : .init(exerciseId: exercise.exercise.id, sets: sets)
     }
+    guard !logs.isEmpty, logs.reduce(0, { $0 + $1.sets.count }) == completedSets else {
+        error = "Check the weight and repetitions in each completed set."
+        return
+    }
+    isSaving = true
+    defer { isSaving = false }
+    error = nil
+    do {
+        let duration = min(600, max(1, Int(ceil(Date().timeIntervalSince(startedAt) / 60))))
+        let isQuickWorkout = plan.id.hasPrefix("quick_")
+        let submission = WorkoutSubmission(
+            planId: isQuickWorkout ? nil : plan.id,
+            durationMinutes: duration,
+            exercises: logs
+        )
+        let body = try JSONEncoder().encode(submission)
+        _ = try await WorkoutPlansAPI.shared.request("workouts", method: "POST", body: body)
+        AppState.shared.workoutDidSave()
+        if UserDefaults.standard.bool(forKey: "appleHealthEnabled") {
+            await HealthKitManager().saveWorkout(from: startedAt, to: Date(), type: plan.workoutType)
+        }
+        dismiss()
+    } catch {
+        self.error = error.localizedDescription
+    }
+}
 
     private struct ExerciseLog: Identifiable {
         let id: String
@@ -583,7 +588,7 @@ private struct WorkoutSessionView: View {
 }
 
 private struct WorkoutSubmission: Encodable {
-    let planId: String
+    let planId: String?
     let durationMinutes: Int
     let exercises: [Exercise]
 
