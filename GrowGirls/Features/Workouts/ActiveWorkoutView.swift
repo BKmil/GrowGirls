@@ -92,7 +92,7 @@ private struct WorkoutSessionView: View {
         }
         .sheet(isPresented: $isShowingExercisePicker) {
             NavigationStack {
-                ExerciseListView(mode: .selection) { chosenExercise in
+                ExerciseListView(mode: .selection(onConfirm: { chosenExercise in
                     let newEntry = ExerciseLog(
                         id: "log_\(UUID().uuidString.prefix(8))",
                         exercise: chosenExercise,
@@ -100,7 +100,7 @@ private struct WorkoutSessionView: View {
                         isExpanded: true
                     )
                     exercises.append(newEntry)
-                }
+                }))
             }
         }
         .confirmationDialog("Discard this workout?", isPresented: $confirmDiscard, titleVisibility: .visible) {
