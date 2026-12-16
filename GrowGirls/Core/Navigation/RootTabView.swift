@@ -35,7 +35,6 @@ struct RootTabView: View {
             .padding(.top, 22)
         }
         .ignoresSafeArea(.keyboard, edges: .bottom)
-        .ignoresSafeArea(edges: .bottom)
         .fullScreenCover(item: $workoutPlan) { plan in
             ActiveWorkoutView(plan: plan)
         }
