@@ -58,3 +58,20 @@ struct PlannedExercise: Identifiable, Codable, Hashable {
     var reps: String
     var restSeconds: Int
 }
+
+
+extension WorkoutPlan {
+    static var emptyQuickWorkout: WorkoutPlan {
+        WorkoutPlan(
+            id: "quick_\(UUID().uuidString.prefix(8))",
+            name: "Quick Workout",
+            description: nil,
+            workoutType: .strength,
+            daysPerWeek: 1,
+            estimatedMinutes: 45,
+            focusAreas: [],
+            exercises: [],
+            isActive: false
+        )
+    }
+}

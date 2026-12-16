@@ -31,7 +31,7 @@ struct RootTabView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             CustomTabBar(selectedTab: $selectedTab) {
-                startWorkout(nil)
+                startWorkout(.emptyQuickWorkout)
             }
             // Reserve room for the center button, which rises above the bar.
             .padding(.top, 22)
