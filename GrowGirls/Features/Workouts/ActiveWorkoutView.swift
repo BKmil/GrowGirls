@@ -62,7 +62,7 @@ private struct WorkoutSessionView: View {
                         if exercises.isEmpty {
                             emptyWorkoutCard
                         } else {
-                            ForEach($exercises) {$entry in
+                            ForEach($exercises) { $entry in
                                 exerciseLogCard(entry: $entry)
                             }
                         }
@@ -436,4 +436,162 @@ private struct WorkoutSessionView: View {
         }
         .padding(16)
         .background(Color.white)
-        .clip
+        .clipShape(RoundedRectangle(cornerRadius: 22))
+        .overlay(
+            RoundedRectangle(cornerRadius: 22)
+                .stroke(isAllDone ? Color.positiveMint.opacity(0.45) : Color.gray.opacity(0.08), lineWidth: 1)
+        )
+        .shadow(color: .black.opacity(0.02), radius: 6, y: 2)
+    }
+
+    private func exerciseThumbnail(for exercise: Exercise) -> some View {
+        Group {
+            if let urlString = exercise.mediaUrl, let url = URL(string: urlString) {
+                AsyncImage(url: url) { image in
+                    image
+                        .resizable()
+                        .scaledToFill()
+                } placeholder: {
+                    thumbnailPlaceholder
+                }
+            } else {
+                thumbnailPlaceholder
+            }
+        }
+        .frame(width: 44, height: 44)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+    }
+
+    private var thumbnailPlaceholder: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 12)
+                .fill(Color.planSoftPink)
+
+            Image(systemName: "dumbbell.fill")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundColor(.brandPink)
+        }
+    }
+
+    private var finishWorkoutButton: some View {
+        Button {
+            Task { await saveWorkout() }
+        } label: {
+            HStack(spacing: 8) {
+                if isSaving {
+                    ProgressView()
+                        .tint(.white)
+                } else {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 14, weight: .bold))
+                    Text("Finish workout")
+                        .font(.headline)
+                }
+            }
+            .foregroundColor(.white)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 16)
+            .background(completedSets > 0 ? Color.brandPink : Color.brandPink.opacity(0.45))
+            .clipShape(Capsule())
+            .shadow(color: completedSets > 0 ? Color.brandPink.opacity(0.3) : .clear, radius: 8, y: 4)
+        }
+        .disabled(completedSets == 0 || isSaving)
+        .padding(.horizontal, 20)
+        .padding(.bottom, 16)
+    }
+
+    private var totalSets: Int { exercises.reduce(0) { $0 + $1.sets.count } }
+    private var completedSets: Int { exercises.reduce(0) { $0 + $1.sets.filter(\.done).count } }
+
+    private func clock(_ seconds: Int) -> String {
+        String(format: "%02d:%02d", max(0, seconds) / 60, max(0, seconds) % 60)
+    }
+
+    private func startRest() {
+        let seconds = max(1, defaultRestDuration)
+        let end = Date().addingTimeInterval(Double(seconds))
+        restEndsAt = end
+        RestTimerNotificationManager.shared.scheduleNotification(at: end)
+        restTask?.cancel()
+        restTask = Task {
+            do {
+                try await Task.sleep(for: .seconds(seconds))
+                if UIApplication.shared.applicationState == .active {
+                    AudioServicesPlaySystemSound(1057)
+                }
+            } catch { }
+        }
+    }
+
+    private func skipRest() {
+        restTask?.cancel()
+        restEndsAt = nil
+        RestTimerNotificationManager.shared.cancelNotification()
+    }
+
+    private func saveWorkout() async {
+        guard !isSaving else { return }
+        let logs = exercises.compactMap { exercise -> WorkoutSubmission.Exercise? in
+            let sets = exercise.sets.filter(\.done).compactMap(\.input)
+            return sets.isEmpty ? nil : .init(exerciseId: exercise.exercise.id, sets: sets)
+        }
+        guard !logs.isEmpty, logs.reduce(0, { $0 + $1.sets.count }) == completedSets else {
+            error = "Check the weight and repetitions in each completed set."
+            return
+        }
+        isSaving = true
+        defer { isSaving = false }
+        error = nil
+        do {
+            let duration = min(600, max(1, Int(ceil(Date().timeIntervalSince(startedAt) / 60))))
+            let submission = WorkoutSubmission(planId: plan.id, durationMinutes: duration, exercises: logs)
+            let body = try JSONEncoder().encode(submission)
+            _ = try await WorkoutPlansAPI.shared.request("workouts", method: "POST", body: body)
+            AppState.shared.workoutDidSave()
+            if UserDefaults.standard.bool(forKey: "appleHealthEnabled") {
+                await HealthKitManager().saveWorkout(from: startedAt, to: Date(), type: plan.workoutType)
+            }
+            dismiss()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private struct ExerciseLog: Identifiable {
+        let id: String
+        let exercise: Exercise
+        var sets: [SetLog]
+        var isExpanded: Bool
+    }
+
+    private struct SetLog: Identifiable {
+        let id = UUID()
+        var weight = ""
+        var reps = ""
+        var done = false
+
+        var input: WorkoutSubmission.Set? {
+            let kg = weight.isEmpty ? 0 : Double(weight.replacingOccurrences(of: ",", with: "."))
+            guard let kg, (0...1000).contains(kg), let count = Int(reps), (1...1000).contains(count) else {
+                return nil
+            }
+            return .init(weightKg: kg, reps: count)
+        }
+    }
+}
+
+private struct WorkoutSubmission: Encodable {
+    let planId: String
+    let durationMinutes: Int
+    let exercises: [Exercise]
+
+    struct Exercise: Encodable {
+        let exerciseId: String
+        let sets: [Set]
+    }
+
+    struct Set: Encodable {
+        let weightKg: Double
+        let reps: Int
+    }
+}
