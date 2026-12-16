@@ -1,8 +1,10 @@
 import SwiftUI
 
 struct HomeView: View {
+    @EnvironmentObject private var appState: AppState
     @State private var viewModel = HomeViewModel()
-    var onStartWorkout: () -> Void
+    var onStartWorkout: (WorkoutPlan?) -> Void
+    var onOpenProfile: () -> Void
     
     var body: some View {
         ZStack {
@@ -11,6 +13,9 @@ struct HomeView: View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 22) {
                     greetingHeader
+                    if let error = viewModel.errorMessage {
+                        Text(error).font(.footnote).foregroundStyle(.secondary)
+                    }
                     todaysWorkoutHeroCard
                     weeklyGoalsSection
                     exploreSection
@@ -21,9 +26,10 @@ struct HomeView: View {
             }
         }
         .navigationBarHidden(true)
-        .task {
+        .task(id: appState.workoutRevision) {
             await viewModel.loadDashboard()
         }
+        .refreshable { await viewModel.loadDashboard() }
     }
     
     private var greetingHeader: some View {
@@ -46,9 +52,7 @@ struct HomeView: View {
             
             Spacer()
             
-            NavigationLink {
-                ProfileView()
-            } label: {
+            Button(action: onOpenProfile) {
                 Group {
                     if let urlString = viewModel.userAvatarUrl, let url = URL(string: urlString) {
                         AsyncImage(url: url) { image in
@@ -71,6 +75,7 @@ struct HomeView: View {
                 .shadow(color: .black.opacity(0.06), radius: 6, y: 2)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Open Profile")
         }
     }
     
@@ -122,7 +127,7 @@ struct HomeView: View {
                             .foregroundColor(.white.opacity(0.82))
                     }
                     
-                    Button(action: onStartWorkout) {
+                    Button { onStartWorkout(workout) } label: {
                         HStack(spacing: 8) {
                             Image(systemName: "play.fill")
                                 .font(.system(size: 11, weight: .bold))
@@ -148,11 +153,11 @@ struct HomeView: View {
                             .foregroundColor(.white.opacity(0.8))
                     }
                     
-                    Button(action: onStartWorkout) {
+                    Button { onStartWorkout(nil) } label: {
                         HStack(spacing: 8) {
                             Image(systemName: "play.fill")
                                 .font(.system(size: 11, weight: .bold))
-                            Text("Start workout")
+                            Text("Open timer")
                                 .font(.subheadline.bold())
                         }
                         .foregroundColor(.primary)

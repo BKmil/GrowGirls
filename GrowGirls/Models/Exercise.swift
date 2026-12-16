@@ -15,6 +15,12 @@ struct Exercise: Identifiable, Codable, Hashable {
     let mediaUrl: String?
     let mediaType: String?
     var isFavorite: Bool?
+
+    var resolvedMediaURL: URL? {
+        guard let mediaUrl else { return nil }
+        let base = URL(string: "http://localhost:3000")
+        return URL(string: mediaUrl, relativeTo: base)?.absoluteURL
+    }
 }
 
 struct ExercisePersonalBest: Codable, Hashable {

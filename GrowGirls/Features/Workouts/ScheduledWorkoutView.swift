@@ -95,8 +95,9 @@ struct ScheduleWorkoutView: View {
             .padding(.horizontal, 20)
             .padding(.bottom, 16)
         }
-        .onAppear {
-            if chosenPlan == nil {
+        .task {
+            await plansViewModel.loadPlans()
+            if !plansViewModel.plans.contains(where: { $0.id == chosenPlan?.id }) {
                 chosenPlan = plansViewModel.plans.first
             }
         }

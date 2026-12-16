@@ -243,7 +243,7 @@ struct RoutineExercisePickerView: View {
     
     private func exerciseThumbnailView(for exercise: Exercise) -> some View {
         Group {
-            if let urlString = exercise.mediaUrl, let url = URL(string: urlString) {
+            if let url = exercise.resolvedMediaURL, exercise.mediaType != "video" {
                 AsyncImage(url: url) { image in
                     image
                         .resizable()

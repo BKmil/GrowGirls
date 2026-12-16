@@ -33,15 +33,10 @@ final class ProfileViewModel {
     
     var isLoading: Bool = false
     
-    private let fullNameKey = "user_full_name"
-    private let weightKey = "user_weight_kg"
-    private let heightKey = "user_height_cm"
-    private let birthDateKey = "user_birth_date"
-    
-    init() {
-        loadSampleProfile()
-    }
-    
+    var hasBirthDate = false
+    var isSaving = false
+    var errorMessage: String?
+
     var parsedWeightKg: Double {
         let normalized = weightKgText.replacingOccurrences(of: ",", with: ".")
         return Double(normalized) ?? 0
@@ -73,53 +68,55 @@ final class ProfileViewModel {
     }
     
     var formattedBirthDate: String {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "dd.MM.yyyy"
-        return formatter.string(from: birthDate)
+        guard hasBirthDate else { return "Add birth date" }
+        return birthDate.formatted(.dateTime.day().month().year())
     }
-    
-    func saveBiometricsLocally() {
-        UserDefaults.standard.set(fullName, forKey: fullNameKey)
-        UserDefaults.standard.set(weightKgText, forKey: weightKey)
-        UserDefaults.standard.set(heightCmText, forKey: heightKey)
-        UserDefaults.standard.set(birthDate.timeIntervalSince1970, forKey: birthDateKey)
-        
-        Task {
-            await updateRemoteProfile()
+
+    func loadProfile() {
+        guard let profile = AppState.shared.profile else { return }
+        fullName = profile.name ?? "Your profile"
+        weightKgText = profile.weightKg.map { $0.formatted(.number.grouping(.never)) } ?? ""
+        heightCmText = profile.heightCm.map { $0.formatted(.number.grouping(.never)) } ?? ""
+        let date = profile.birthDate.flatMap { ProfileDetails.dateFormat.date(from: $0) }
+        hasBirthDate = date != nil
+        birthDate = date ?? Date()
+    }
+
+    func loadActivity() async {
+        do {
+            let entries = try await WorkoutPlansAPI.shared.loadWorkoutHistory()
+            totalWorkouts = entries.count
+            activeHours = entries.reduce(0) { $0 + $1.durationMinutes } / 60
+            let calendar = Calendar.current
+            let days = Set(entries.map { calendar.startOfDay(for: $0.completedAt) })
+            var day = calendar.startOfDay(for: .now)
+            if !days.contains(day) {
+                day = calendar.date(byAdding: .day, value: -1, to: day) ?? day
+            }
+            currentStreakDays = 0
+            while days.contains(day) {
+                currentStreakDays += 1
+                guard let previous = calendar.date(byAdding: .day, value: -1, to: day) else { break }
+                day = previous
+            }
+        } catch {
+            if !Task.isCancelled { errorMessage = error.localizedDescription }
         }
     }
-    
-    func loadSampleProfile() {
-        fullName = UserDefaults.standard.string(forKey: fullNameKey) ?? "Maya Rose"
-        memberSinceText = "Training since January 2025"
-        avatarUrl = UserDefaults.standard.string(forKey: "user_avatar_url")
-        
-        totalWorkouts = 42
-        activeHours = 18
-        currentStreakDays = 7
-        
-        weightKgText = UserDefaults.standard.string(forKey: weightKey) ?? "62"
-        heightCmText = UserDefaults.standard.string(forKey: heightKey) ?? "168"
-        
-        let savedTimestamp = UserDefaults.standard.double(forKey: birthDateKey)
-        if savedTimestamp > 0 {
-            birthDate = Date(timeIntervalSince1970: savedTimestamp)
-        } else {
-            var components = DateComponents()
-            components.year = 1996
-            components.month = 4
-            components.day = 18
-            birthDate = Calendar.current.date(from: components) ?? Date()
+
+    func saveBiometrics() async {
+        guard !isSaving else { return }
+        isSaving = true
+        errorMessage = nil
+        defer { isSaving = false }
+
+        do {
+            let details = try ProfileDetails(
+                height: heightCmText, weight: weightKgText, birthDate: hasBirthDate ? birthDate : nil
+            )
+            try await AppState.shared.saveProfile(details)
+        } catch {
+            errorMessage = error.localizedDescription
         }
-    }
-    
-    @MainActor
-    func loadProfile() async {
-        // Placeholder ready to swap with GET /profile endpoint (user info, biometrics & overall activity stats)
-    }
-    
-    @MainActor
-    func updateRemoteProfile() async {
-        // Placeholder ready to swap with PUT /profile endpoint (weight, height, birth date & avatar)
     }
 }

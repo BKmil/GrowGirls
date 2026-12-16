@@ -15,6 +15,10 @@ struct ProgressStatsView: View {
                 
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 26) {
+                        if let error = viewModel.errorMessage {
+                            Text(error).foregroundStyle(.secondary)
+                            Button("Try again") { Task { await viewModel.loadStats() } }
+                        }
                         darkStatsCarouselCard
                         muscleBalanceSection
                     }
