@@ -92,14 +92,16 @@ private struct WorkoutSessionView: View {
         }
         .sheet(isPresented: $isShowingExercisePicker) {
             NavigationStack {
-                ExerciseListView(mode: .selection(onConfirm: { chosenExercise in
-                    let newEntry = ExerciseLog(
-                        id: "log_\(UUID().uuidString.prefix(8))",
-                        exercise: chosenExercise,
-                        sets: [SetLog(weight: "", reps: "10", done: false)],
-                        isExpanded: true
-                    )
-                    exercises.append(newEntry)
+                ExerciseListView(mode: .selection(onConfirm: { selectedExercises in
+                    let newEntries = selectedExercises.map { chosenExercise in
+                        ExerciseLog(
+                            id: "log_\(UUID().uuidString.prefix(8))",
+                            exercise: chosenExercise,
+                            sets: [SetLog(weight: "", reps: "10", done: false)],
+                            isExpanded: true
+                        )
+                    }
+                    exercises.append(contentsOf: newEntries)
                 }))
             }
         }
