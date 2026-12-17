@@ -74,15 +74,37 @@ const templates = [
   },
 ];
 
+function gifPath(name: string) {
+  const slug = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/(^-|-$)/g, "");
+  return `/uploads/exercises/${slug}.gif`;
+}
+
 async function main() {
   let created = 0;
+  let updated = 0;
+
   for (const e of exercises) {
+    const mediaUrl = gifPath(e.name);
+    const mediaType = "gif";
+
     const existing = await prisma.exercise.findFirst({
       where: { name: e.name, createdById: null },
     });
+
     if (!existing) {
-      await prisma.exercise.create({ data: e });
+      await prisma.exercise.create({
+        data: { ...e, mediaUrl, mediaType },
+      });
       created++;
+    } else if (existing.mediaUrl !== mediaUrl || existing.mediaType !== mediaType) {
+      await prisma.exercise.update({
+        where: { id: existing.id },
+        data: { mediaUrl, mediaType },
+      });
+      updated++;
     }
   }
 
@@ -123,7 +145,9 @@ async function main() {
     createdPlans++;
   }
 
-  console.log(`Seed done. Added ${created} exercises and ${createdPlans} templates.`);
+  console.log(
+    `Seed done. Added ${created} exercises, updated ${updated} exercises, and added ${createdPlans} templates.`
+  );
 }
 
 main()
