@@ -143,18 +143,6 @@ struct ExerciseDetailView: View {
                 .background(Color.brandPink)
                 .clipShape(Capsule())
             
-            Text(viewModel.secondaryTagLabel)
-                .font(.caption.weight(.medium))
-                .foregroundColor(.secondary)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 9)
-                .background(Color.white)
-                .clipShape(Capsule())
-                .overlay(
-                    Capsule()
-                        .stroke(Color.gray.opacity(0.14), lineWidth: 1)
-                )
-            
             Spacer()
         }
     }
