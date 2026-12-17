@@ -47,9 +47,15 @@ struct ProgressStatsView: View {
                     .shadow(color: .black.opacity(0.04), radius: 4, y: 2)
             }
             
-            Text("Progress")
-                .font(.title2.bold())
-                .foregroundColor(.primary)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Progress")
+                    .font(.title2.bold())
+                    .foregroundColor(.primary)
+                
+                Text(viewModel.dateRangeLabel)
+                    .font(.caption.weight(.medium))
+                    .foregroundColor(.secondary)
+            }
             
             Spacer()
         }
@@ -89,9 +95,17 @@ struct ProgressStatsView: View {
     private var darkStatsCarouselCard: some View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(viewModel.currentSlide.headerTitle)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundColor(.white.opacity(0.8))
+                HStack {
+                    Text(viewModel.currentSlide.headerTitle)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundColor(.white.opacity(0.8))
+                    
+                    Spacer()
+                    
+                    Text(viewModel.dateRangeLabel)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundColor(.white.opacity(0.65))
+                }
                 
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(viewModel.formattedHeroValue)
@@ -123,20 +137,30 @@ struct ProgressStatsView: View {
                         .clipShape(Circle())
                 }
                 
-                Chart(viewModel.activeBarPoints) { point in
-                    BarMark(
-                        x: .value("Bucket", point.id),
-                        y: .value("Value", max(point.value, 0.05)),
-                        width: .fixed(4)
-                    )
-                    .foregroundStyle(point.id % 3 == 0 ? Color.chartBarPink.opacity(0.65) : Color.chartBarPink)
-                    .clipShape(Capsule())
+                VStack(spacing: 6) {
+                    Chart(viewModel.activeBarPoints) { point in
+                        BarMark(
+                            x: .value("Bucket", point.id),
+                            y: .value("Value", max(point.value, 0.05)),
+                            width: .fixed(4)
+                        )
+                        .foregroundStyle(point.id % 3 == 0 ? Color.chartBarPink.opacity(0.65) : Color.chartBarPink)
+                        .clipShape(Capsule())
+                    }
+                    .chartXAxis(.hidden)
+                    .chartYAxis(.hidden)
+                    .frame(height: 118)
+                    .animation(.easeInOut(duration: 0.25), value: viewModel.activeSlideIndex)
+                    .animation(.easeInOut(duration: 0.25), value: viewModel.selectedRange)
+                    
+                    HStack {
+                        Text(viewModel.startDateLabel)
+                        Spacer()
+                        Text(viewModel.endDateLabel)
+                    }
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundColor(.white.opacity(0.55))
                 }
-                .chartXAxis(.hidden)
-                .chartYAxis(.hidden)
-                .frame(height: 118)
-                .animation(.easeInOut(duration: 0.25), value: viewModel.activeSlideIndex)
-                .animation(.easeInOut(duration: 0.25), value: viewModel.selectedRange)
                 
                 Button {
                     withAnimation(.easeInOut(duration: 0.2)) {

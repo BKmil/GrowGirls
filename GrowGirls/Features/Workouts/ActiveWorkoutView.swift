@@ -25,6 +25,7 @@ private struct WorkoutSessionView: View {
     @State private var confirmDiscard = false
     @State private var isShowingFullTimer = false
     @State private var isShowingExercisePicker = false
+    @State private var selectedExerciseDetail: Exercise?
     @State private var error: String?
     @State private var previousIdleTimerSetting = false
 
@@ -104,6 +105,9 @@ private struct WorkoutSessionView: View {
                     exercises.append(contentsOf: newEntries)
                 }))
             }
+        }
+        .sheet(item: $selectedExerciseDetail) { exercise in
+            ExerciseDetailView(exercise: exercise)
         }
         .confirmationDialog("Discard this workout?", isPresented: $confirmDiscard, titleVisibility: .visible) {
             Button("Discard workout", role: .destructive) { dismiss() }
@@ -311,53 +315,77 @@ private struct WorkoutSessionView: View {
         let isAllDone = totalCount > 0 && doneCount == totalCount
 
         return VStack(alignment: .leading, spacing: 14) {
-            Button {
-                withAnimation(.easeInOut(duration: 0.18)) {
-                    entry.wrappedValue.isExpanded.toggle()
-                }
-            } label: {
-                HStack(spacing: 12) {
+            HStack(spacing: 12) {
+                Button {
+                    selectedExerciseDetail = entry.wrappedValue.exercise
+                } label: {
                     exerciseThumbnail(for: entry.wrappedValue.exercise)
-
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(entry.wrappedValue.exercise.name)
-                            .font(.subheadline.bold())
-                            .foregroundColor(.primary)
-                            .lineLimit(1)
-
-                        Text("\(doneCount)/\(totalCount) sets")
-                            .font(.caption.weight(.medium))
-                            .foregroundColor(isAllDone ? Color.positiveMint : .secondary)
-                    }
-
-                    Spacer()
-
-                    Image(systemName: entry.wrappedValue.isExpanded ? "chevron.up" : "chevron.down")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(.secondary)
-                        .frame(width: 28, height: 28)
                 }
+                .buttonStyle(.plain)
+
+                Button {
+                    withAnimation(.easeInOut(duration: 0.18)) {
+                        entry.wrappedValue.isExpanded.toggle()
+                    }
+                } label: {
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(entry.wrappedValue.exercise.name)
+                                .font(.subheadline.bold())
+                                .foregroundColor(.primary)
+                                .lineLimit(1)
+
+                            Text("\(doneCount)/\(totalCount) sets")
+                                .font(.caption.weight(.medium))
+                                .foregroundColor(isAllDone ? Color.positiveMint : .secondary)
+                        }
+
+                        Spacer()
+
+                        Image(systemName: entry.wrappedValue.isExpanded ? "chevron.up" : "chevron.down")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundColor(.secondary)
+                            .frame(width: 28, height: 28)
+                    }
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        exercises.removeAll { $0.id == entry.wrappedValue.id }
+                    }
+                } label: {
+                    Image(systemName: "trash")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(.red.opacity(0.75))
+                        .frame(width: 30, height: 30)
+                        .background(Color.red.opacity(0.08))
+                        .clipShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Remove exercise")
             }
-            .buttonStyle(.plain)
 
             if entry.wrappedValue.isExpanded {
                 VStack(spacing: 10) {
-                    HStack(spacing: 10) {
+                    HStack(spacing: 8) {
                         Text("SET")
-                            .frame(width: 34, alignment: .center)
+                            .frame(width: 32, alignment: .center)
                         Text("KG")
                             .frame(maxWidth: .infinity)
                         Text("REPS")
                             .frame(maxWidth: .infinity)
                         Text("")
                             .frame(width: 34)
+                        Text("")
+                            .frame(width: 28)
                     }
                     .font(.system(size: 10, weight: .bold))
                     .tracking(0.6)
                     .foregroundColor(.secondary)
 
                     ForEach(Array(entry.sets.enumerated()), id: \.element.id) { index, $set in
-                        HStack(spacing: 10) {
+                        HStack(spacing: 8) {
                             Text("\(index + 1)")
                                 .font(.caption.bold())
                                 .foregroundColor(set.done ? .white : .brandPink)
@@ -408,6 +436,19 @@ private struct WorkoutSessionView: View {
                             .buttonStyle(.plain)
                             .accessibilityLabel(set.done ? "Undo completed set" : "Complete set")
                             .disabled(!set.done && set.input == nil)
+
+                            Button {
+                                withAnimation(.easeInOut(duration: 0.15)) {
+                                    entry.wrappedValue.sets.removeAll { $0.id == set.id }
+                                }
+                            } label: {
+                                Image(systemName: "trash")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundColor(.secondary.opacity(0.7))
+                                    .frame(width: 28, height: 34)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Delete set")
                         }
                     }
 
@@ -448,7 +489,7 @@ private struct WorkoutSessionView: View {
 
     private func exerciseThumbnail(for exercise: Exercise) -> some View {
         Group {
-            if let urlString = exercise.mediaUrl, let url = URL(string: urlString) {
+            if let url = exercise.resolvedMediaURL, exercise.mediaType != "video" {
                 AsyncImage(url: url) { image in
                     image
                         .resizable()
@@ -546,7 +587,12 @@ private struct WorkoutSessionView: View {
         error = nil
         do {
             let duration = min(600, max(1, Int(ceil(Date().timeIntervalSince(startedAt) / 60))))
-            let submission = WorkoutSubmission(planId: plan.id, durationMinutes: duration, exercises: logs)
+            let isQuickWorkout = plan.id.hasPrefix("quick_")
+            let submission = WorkoutSubmission(
+                planId: isQuickWorkout ? nil : plan.id,
+                durationMinutes: duration,
+                exercises: logs
+            )
             let body = try JSONEncoder().encode(submission)
             _ = try await WorkoutPlansAPI.shared.request("workouts", method: "POST", body: body)
             AppState.shared.workoutDidSave()
@@ -583,7 +629,7 @@ private struct WorkoutSessionView: View {
 }
 
 private struct WorkoutSubmission: Encodable {
-    let planId: String
+    let planId: String?
     let durationMinutes: Int
     let exercises: [Exercise]
 

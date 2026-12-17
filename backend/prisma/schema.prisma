@@ -103,7 +103,7 @@ model WorkoutSession {
   user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   planId          String?
   plan            WorkoutPlan?    @relation(fields: [planId], references: [id], onDelete: SetNull)
-  planName        String
+  planName        String          @default("Quick Workout")
   workoutType     String          @default("strength")
   durationMinutes Int
   totalVolumeKg   Float           @default(0)
