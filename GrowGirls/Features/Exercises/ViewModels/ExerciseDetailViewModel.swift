@@ -22,10 +22,6 @@ final class ExerciseDetailViewModel {
         exercise.muscleGroup.capitalized
     }
     
-    var secondaryTagLabel: String {
-        "Technique"
-    }
-    
     var instructionSteps: [String] {
         exercise.instructions
             .components(separatedBy: .newlines)

@@ -14,6 +14,39 @@ enum StatsTimeRange: String, CaseIterable, Identifiable {
         case .year:  return "last year"
         }
     }
+    
+    var startDate: Date {
+        let calendar = Calendar.current
+        let now = Date()
+        switch self {
+        case .week:  return calendar.date(byAdding: .day, value: -6, to: now) ?? now
+        case .month: return calendar.date(byAdding: .month, value: -1, to: now) ?? now
+        case .year:  return calendar.date(byAdding: .year, value: -1, to: now) ?? now
+        }
+    }
+    
+    var startDateLabel: String {
+        switch self {
+        case .week, .month:
+            return startDate.formatted(.dateTime.day().month(.abbreviated))
+        case .year:
+            return startDate.formatted(.dateTime.month(.abbreviated).year())
+        }
+    }
+    
+    var endDateLabel: String {
+        let now = Date()
+        switch self {
+        case .week, .month:
+            return now.formatted(.dateTime.day().month(.abbreviated))
+        case .year:
+            return now.formatted(.dateTime.month(.abbreviated).year())
+        }
+    }
+    
+    var dateRangeLabel: String {
+        "\(startDateLabel) – \(endDateLabel)"
+    }
 }
 
 enum StatsCarouselSlide: Int, CaseIterable, Identifiable {
@@ -112,6 +145,18 @@ final class ProgressStatsViewModel {
     var deltaCaptionText: String {
         let sign = deltaPercentage >= 0 ? "+" : ""
         return "\(sign)\(deltaPercentage)% from \(selectedRange.comparisonPeriodLabel)"
+    }
+    
+    var dateRangeLabel: String {
+        selectedRange.dateRangeLabel
+    }
+    
+    var startDateLabel: String {
+        selectedRange.startDateLabel
+    }
+    
+    var endDateLabel: String {
+        selectedRange.endDateLabel
     }
     
     var activeBarPoints: [StatBarPoint] {
