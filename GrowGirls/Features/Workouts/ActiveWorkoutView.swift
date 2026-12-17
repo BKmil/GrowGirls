@@ -25,6 +25,7 @@ private struct WorkoutSessionView: View {
     @State private var confirmDiscard = false
     @State private var isShowingFullTimer = false
     @State private var isShowingExercisePicker = false
+    @State private var selectedExerciseDetail: Exercise?
     @State private var error: String?
     @State private var previousIdleTimerSetting = false
 
@@ -104,6 +105,9 @@ private struct WorkoutSessionView: View {
                     exercises.append(contentsOf: newEntries)
                 }))
             }
+        }
+        .sheet(item: $selectedExerciseDetail) { exercise in
+            ExerciseDetailView(exercise: exercise)
         }
         .confirmationDialog("Discard this workout?", isPresented: $confirmDiscard, titleVisibility: .visible) {
             Button("Discard workout", role: .destructive) { dismiss() }
@@ -311,15 +315,20 @@ private struct WorkoutSessionView: View {
         let isAllDone = totalCount > 0 && doneCount == totalCount
 
         return VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 8) {
+            HStack(spacing: 12) {
+                Button {
+                    selectedExerciseDetail = entry.wrappedValue.exercise
+                } label: {
+                    exerciseThumbnail(for: entry.wrappedValue.exercise)
+                }
+                .buttonStyle(.plain)
+
                 Button {
                     withAnimation(.easeInOut(duration: 0.18)) {
                         entry.wrappedValue.isExpanded.toggle()
                     }
                 } label: {
-                    HStack(spacing: 12) {
-                        exerciseThumbnail(for: entry.wrappedValue.exercise)
-
+                    HStack(spacing: 8) {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(entry.wrappedValue.exercise.name)
                                 .font(.subheadline.bold())
@@ -341,7 +350,6 @@ private struct WorkoutSessionView: View {
                 }
                 .buttonStyle(.plain)
 
-                // Usuwanie całego ćwiczenia
                 Button {
                     withAnimation(.easeInOut(duration: 0.2)) {
                         exercises.removeAll { $0.id == entry.wrappedValue.id }
@@ -370,7 +378,7 @@ private struct WorkoutSessionView: View {
                         Text("")
                             .frame(width: 34)
                         Text("")
-                            .frame(width: 28) // miejsce na ikonę usuwania
+                            .frame(width: 28)
                     }
                     .font(.system(size: 10, weight: .bold))
                     .tracking(0.6)
@@ -429,7 +437,6 @@ private struct WorkoutSessionView: View {
                             .accessibilityLabel(set.done ? "Undo completed set" : "Complete set")
                             .disabled(!set.done && set.input == nil)
 
-                            // Usuwanie pojedynczego seta
                             Button {
                                 withAnimation(.easeInOut(duration: 0.15)) {
                                     entry.wrappedValue.sets.removeAll { $0.id == set.id }
@@ -478,6 +485,24 @@ private struct WorkoutSessionView: View {
                 .stroke(isAllDone ? Color.positiveMint.opacity(0.45) : Color.gray.opacity(0.08), lineWidth: 1)
         )
         .shadow(color: .black.opacity(0.02), radius: 6, y: 2)
+    }
+
+    private func exerciseThumbnail(for exercise: Exercise) -> some View {
+        Group {
+            if let url = exercise.resolvedMediaURL, exercise.mediaType != "video" {
+                AsyncImage(url: url) { image in
+                    image
+                        .resizable()
+                        .scaledToFill()
+                } placeholder: {
+                    thumbnailPlaceholder
+                }
+            } else {
+                thumbnailPlaceholder
+            }
+        }
+        .frame(width: 44, height: 44)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
     }
 
     private var thumbnailPlaceholder: some View {
@@ -548,37 +573,37 @@ private struct WorkoutSessionView: View {
     }
 
     private func saveWorkout() async {
-    guard !isSaving else { return }
-    let logs = exercises.compactMap { exercise -> WorkoutSubmission.Exercise? in
-        let sets = exercise.sets.filter(\.done).compactMap(\.input)
-        return sets.isEmpty ? nil : .init(exerciseId: exercise.exercise.id, sets: sets)
-    }
-    guard !logs.isEmpty, logs.reduce(0, { $0 + $1.sets.count }) == completedSets else {
-        error = "Check the weight and repetitions in each completed set."
-        return
-    }
-    isSaving = true
-    defer { isSaving = false }
-    error = nil
-    do {
-        let duration = min(600, max(1, Int(ceil(Date().timeIntervalSince(startedAt) / 60))))
-        let isQuickWorkout = plan.id.hasPrefix("quick_")
-        let submission = WorkoutSubmission(
-            planId: isQuickWorkout ? nil : plan.id,
-            durationMinutes: duration,
-            exercises: logs
-        )
-        let body = try JSONEncoder().encode(submission)
-        _ = try await WorkoutPlansAPI.shared.request("workouts", method: "POST", body: body)
-        AppState.shared.workoutDidSave()
-        if UserDefaults.standard.bool(forKey: "appleHealthEnabled") {
-            await HealthKitManager().saveWorkout(from: startedAt, to: Date(), type: plan.workoutType)
+        guard !isSaving else { return }
+        let logs = exercises.compactMap { exercise -> WorkoutSubmission.Exercise? in
+            let sets = exercise.sets.filter(\.done).compactMap(\.input)
+            return sets.isEmpty ? nil : .init(exerciseId: exercise.exercise.id, sets: sets)
         }
-        dismiss()
-    } catch {
-        self.error = error.localizedDescription
+        guard !logs.isEmpty, logs.reduce(0, { $0 + $1.sets.count }) == completedSets else {
+            error = "Check the weight and repetitions in each completed set."
+            return
+        }
+        isSaving = true
+        defer { isSaving = false }
+        error = nil
+        do {
+            let duration = min(600, max(1, Int(ceil(Date().timeIntervalSince(startedAt) / 60))))
+            let isQuickWorkout = plan.id.hasPrefix("quick_")
+            let submission = WorkoutSubmission(
+                planId: isQuickWorkout ? nil : plan.id,
+                durationMinutes: duration,
+                exercises: logs
+            )
+            let body = try JSONEncoder().encode(submission)
+            _ = try await WorkoutPlansAPI.shared.request("workouts", method: "POST", body: body)
+            AppState.shared.workoutDidSave()
+            if UserDefaults.standard.bool(forKey: "appleHealthEnabled") {
+                await HealthKitManager().saveWorkout(from: startedAt, to: Date(), type: plan.workoutType)
+            }
+            dismiss()
+        } catch {
+            self.error = error.localizedDescription
+        }
     }
-}
 
     private struct ExerciseLog: Identifiable {
         let id: String
