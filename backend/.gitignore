@@ -7,5 +7,3 @@ node_modules
 dist
 *.db
 *.db-journal
-
-uploads/
